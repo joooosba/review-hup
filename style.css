@@ -1524,9 +1524,9 @@ body.modal-open { overflow: hidden; }
   line-height: 1.32;
   text-align: left;
   cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  white-space: normal;      /* '19:30 모루 (디너의 여왕)'처럼 사이트명까지 보이게 줄바꿈 허용 */
 }
 
 .cal-item b { font-weight: 900; font-variant-numeric: tabular-nums; }
