@@ -7,7 +7,7 @@
 <title>체험단 대시보드 · 구로·영등포·관악</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="style.css?v=20261130k">
+<link rel="stylesheet" href="style.css?v=20261130m">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
 </head>
 <body>
@@ -17,7 +17,7 @@
       <span class="logo">🎁</span>
       <div>
         <h1>체험단 대시보드</h1>
-        <p class="sub">구로구 · 영등포구 · 관악구 중심 / 경쟁률 5:1 이상 · 4만 원 이상</p>
+        <p class="sub">구로구 · 영등포구 · 관악구 중심 · 블로그 · 인스타 · 클립 / 경쟁률 5:1 이상 · 4만 원 이상</p>
       </div>
     </div>
     <div class="topbar-right">
@@ -56,6 +56,15 @@
           <div class="chips" id="kindChips">
             <button class="chip on" data-kind="방문형">방문형</button>
             <button class="chip" data-kind="배송형">배송형</button>
+          </div>
+        </div>
+        <div class="filter-group">
+          <span class="filter-label">채널</span>
+          <div class="chips" id="channelChips">
+            <button class="chip on" type="button" data-channel="all">전체</button>
+            <button class="chip" type="button" data-channel="블로그">블로그 <b class="chip-n" data-chn="블로그">0</b></button>
+            <button class="chip" type="button" data-channel="인스타">인스타 <b class="chip-n" data-chn="인스타">0</b></button>
+            <button class="chip" type="button" data-channel="클립">클립 <b class="chip-n" data-chn="클립">0</b></button>
           </div>
         </div>
       </div>
@@ -306,7 +315,7 @@
 </main>
 
 <footer class="wrap foot">
-  <p>리뷰노트 · 디너의여왕은 매일 09:00 / 15:00 / 21:00 자동 갱신, 강남맛집은 한국 IP에서 수동 갱신합니다.</p>
+  <p>리뷰노트 · 디너의여왕은 매일 09:00 / 18:00 자동 갱신, 강남맛집은 한국 IP에서 수동 갱신합니다.</p>
   <p class="muted">일정·출발지는 이 브라우저(localStorage)에만 저장되고 서버로 보내지 않습니다. 각 카드를 누르면 해당 사이트의 신청 페이지가 새 창으로 열립니다.</p>
 </footer>
 
@@ -382,7 +391,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer
         onerror="var s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';document.head.appendChild(s);"></script>
-<script src="app.js?v=20261125c" defer></script>
+<script src="app.js?v=20261130m" defer></script>
 <script src="schedule.js?v=20261130k" defer></script>
 </body>
 </html>

@@ -3,8 +3,9 @@
 
 강남맛집(xn--939au0g4vj8sq.net)은 해외 IP를 막아 GitHub Actions에서 수집할 수 없다.
 그래서 한국 IP 브라우저로 목록을 읽어 raw/*.txt 로 남기고, 이 스크립트로 JSON을 만든다.
-원본 형식(탭 아님, '|' 구분):
-    id|제목|유형(방문형/배송형)|남은기간|제공내역|신청 n / 모집 m|썸네일 경로
+원본 형식('|' 구분, 8칸이 표준 — 7칸짜리 예전 파일도 읽는다):
+    id|제목|채널|유형(방문형/배송형)|남은기간|제공내역|신청 n / 모집 m|썸네일 경로
+7칸 예전 형식: id|제목|유형 또는 채널|남은기간|제공내역|신청 n / 모집 m|썸네일 경로
 """
 from __future__ import annotations
 
@@ -35,6 +36,24 @@ RAW_FILES = {
 IMG_BASE = "https://gangnam-review.net/data/file/cmp/"
 PAGE_BASE = "https://xn--939au0g4vj8sq.net/cp/?id="
 
+# 카드 배지(Blog/Clip/Insta) 및 제목 접두어([클립] 등) 표기를 화면 기준 채널로 맞춘다.
+GANNAM_CHANNEL = {"blog": "블로그", "클립": "클립", "clip": "클립", "insta": "인스타",
+                   "instagram": "인스타", "릴스": "인스타", "reels": "인스타", "기자단": "블로그"}
+TITLE_CHANNEL = [("[클립]", "클립"), ("[인스타]", "인스타"), ("[릴스]", "인스타"), ("[기자단]", "블로그")]
+
+
+def channel_from(title: str, raw_channel: str) -> str:
+    """원본 채널 칸이 없거나 비어 있으면 제목 접두어에서 채널을 읽는다(강남맛집 관례)."""
+    key = (raw_channel or "").strip()
+    if key:
+        found = GANNAM_CHANNEL.get(key.lower()) or GANNAM_CHANNEL.get(key)
+        if found:
+            return found
+    for token, name in TITLE_CHANNEL:
+        if token in title:
+            return name
+    return "블로그"
+
 
 def build() -> dict:
     now = datetime.now(KST)
@@ -53,13 +72,21 @@ def build() -> dict:
                 if len(parts) < 7:
                     print(f"형식 오류 건너뜀: {line[:60]}", file=sys.stderr)
                     continue
-                pid, title, third, dday_text, offer, numb, img = (p.strip() for p in parts[:7])
-                # 3번째 칸: 지역 목록은 유형(방문형/배송형), 배송형 목록은 채널(Blog/Clip)
-                if third in ("방문형", "배송형"):
-                    kind, channel = third, ""
+                if len(parts) >= 8:
+                    pid, title, raw_ch, third, dday_text, offer, numb, img = (p.strip() for p in parts[:8])
+                    # 8칸 형식: 채널과 유형이 따로 온다. 유형 칸이 비어 있으면 파일 종류로 판단한다.
+                    if third not in ("방문형", "배송형"):
+                        kind = "배송형" if fname == "gangnam_delivery.txt" else "방문형"
+                    else:
+                        kind = third
                 else:
-                    kind, channel = "배송형", third
-                channel = {"Blog": "블로그", "Clip": "클립"}.get(channel, channel)
+                    pid, title, third, dday_text, offer, numb, img = (p.strip() for p in parts[:7])
+                    # 3번째 칸: 지역 목록은 유형(방문형/배송형), 배송형 목록은 채널(Blog/Clip)
+                    if third in ("방문형", "배송형"):
+                        kind, raw_ch = third, ""
+                    else:
+                        kind, raw_ch = "배송형", third
+                channel = channel_from(title, raw_ch)
                 cnt = re.findall(r"\d[\d,]*", numb)
                 applicants = int(cnt[0].replace(",", "")) if cnt else 0
                 capacity = int(cnt[1].replace(",", "")) if len(cnt) > 1 else 0

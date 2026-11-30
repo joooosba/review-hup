@@ -5,11 +5,24 @@
   const DATA_FILES = ['data/public_campaigns.json', 'data/gangnam.json'];
   const FACE_WORDS = ['얼굴노출', '얼굴 노출', '얼굴포함', '얼굴 포함', '얼굴 필수', '얼굴필수', '얼굴 공개'];
   const PAGE_STEP = 120;
+  /* 채널: 사이트마다 부르는 이름이 달라(릴스·인스타그램·Blog·Clip) 한 가지 표기로 맞춘다. */
+  const CHANNEL_ORDER = ['블로그', '인스타', '클립', '쇼츠', '유튜브', '틱톡', '핀터레스트'];
+  const CHANNEL_ALIAS = {
+    blog: '블로그', '블로그': '블로그', '기자단': '블로그',
+    insta: '인스타', instagram: '인스타', '인스타': '인스타', '인스타그램': '인스타',
+    reels: '인스타', '릴스': '인스타',
+    clip: '클립', '클립': '클립',
+    shorts: '쇼츠', '쇼츠': '쇼츠',
+    youtube: '유튜브', '유튜브': '유튜브',
+    tiktok: '틱톡', '틱톡': '틱톡',
+    pin: '핀터레스트', pinterest: '핀터레스트', '핀터레스트': '핀터레스트',
+  };
 
   const state = {
     regions: new Set(['구로구', '영등포구', '관악구']),
     seoulAll: false,
     kinds: new Set(['방문형']),
+    channel: 'all',
     ratioMin: 5,
     amountMin: 40000,
     includeNoAmount: true,
@@ -132,10 +145,29 @@
       ...c,
       ratio: typeof c.ratio === 'number' ? c.ratio : (c.capacity > 0 ? c.applicants / c.capacity : null),
       regions: c.regions || [],
+      channels: channelList(c),
       hay,
       face,
       expired: isExpired(c),
     };
+  }
+
+  function channelList(c) {
+    const raw = Array.isArray(c.channels) && c.channels.length
+      ? c.channels
+      : String(c.channel || '').split('·');
+    const out = [];
+    raw.forEach((token) => {
+      const key = String(token || '').trim();
+      if (!key) return;
+      const name = CHANNEL_ALIAS[key.toLowerCase()] || CHANNEL_ALIAS[key] || key;
+      if (!out.includes(name)) out.push(name);
+    });
+    return out.sort((a, b) => {
+      const ia = CHANNEL_ORDER.indexOf(a);
+      const ib = CHANNEL_ORDER.indexOf(b);
+      return (ia < 0 ? 90 : ia) - (ib < 0 ? 90 : ib);
+    });
   }
 
   function renderUpdated() {
@@ -179,6 +211,11 @@
     return true;
   }
 
+  function passesChannel(c) {
+    if (state.channel === 'all') return true;
+    return Array.isArray(c.channels) && c.channels.includes(state.channel);
+  }
+
   function sortItems(items) {
     const arr = items.slice();
     const byDeadline = (a, b) => {
@@ -198,7 +235,8 @@
 
   /* ------------------------------------------------------------ 렌더 */
   function render() {
-    const items = sortItems(all.filter(passes));
+    const base = all.filter(passes);
+    const items = sortItems(base.filter(passesChannel));
     const total = all.filter((c) => !c.expired).length;
 
     const bySite = {};
@@ -209,6 +247,15 @@
 
     countEl.innerHTML = `<b>${items.length}</b>개 캠페인 · 전체 ${total}개 중`
       + (breakdown ? ` <span class="muted">(${breakdown})</span>` : '');
+
+    // 채널 칩에는 다른 조건을 통과한 캠페인 기준 건수를 보여 준다.
+    const chCounts = { '블로그': 0, '인스타': 0, '클립': 0 };
+    base.forEach((c) => c.channels.forEach((ch) => {
+      if (ch in chCounts) chCounts[ch] += 1;
+    }));
+    document.querySelectorAll('#channelChips [data-chn]').forEach((el) => {
+      el.textContent = chCounts[el.dataset.chn] || 0;
+    });
 
     const needBanner = items.length < 3;
     bannerEl.hidden = !needBanner;
@@ -238,7 +285,8 @@
     const d = ddayInfo(c);
     const faceBadge = c.face ? '<span class="badge warn">얼굴 노출</span>' : '';
     const kindBadge = c.kind === '배송형' ? '<span class="badge delivery">배송형</span>' : '';
-    const channelBadge = c.channel ? `<span class="badge">${esc(c.channel)}</span>` : '';
+    const channelBadge = (c.channels || []).slice(0, 3)
+      .map((ch) => `<span class="badge ch-${esc(ch)}">${esc(ch)}</span>`).join('');
 
     const regionTags = (c.regions && c.regions.length
       ? c.regions
@@ -308,6 +356,17 @@
       if (state.kinds.has(kind)) state.kinds.delete(kind);
       else state.kinds.add(kind);
       btn.classList.toggle('on', state.kinds.has(kind));
+      state.limit = PAGE_STEP;
+      render();
+    });
+
+    $('#channelChips').addEventListener('click', (e) => {
+      const btn = e.target.closest('.chip');
+      if (!btn) return;
+      state.channel = btn.dataset.channel || 'all';
+      document.querySelectorAll('#channelChips .chip').forEach((b) => {
+        b.classList.toggle('on', b.dataset.channel === state.channel);
+      });
       state.limit = PAGE_STEP;
       render();
     });
@@ -399,6 +458,7 @@
     state.regions = new Set(['구로구', '영등포구', '관악구']);
     state.seoulAll = false;
     state.kinds = new Set(['방문형']);
+    state.channel = 'all';
     state.ratioMin = 5;
     state.amountMin = 40000;
     state.includeNoAmount = true;
@@ -412,6 +472,9 @@
     });
     document.querySelectorAll('#kindChips .chip').forEach((b) => {
       b.classList.toggle('on', b.dataset.kind === '방문형');
+    });
+    document.querySelectorAll('#channelChips .chip').forEach((b) => {
+      b.classList.toggle('on', b.dataset.channel === 'all');
     });
     $('#ratioRange').value = '5';
     $('#ratioVal').textContent = '5.0';

@@ -416,6 +416,14 @@ select {
 .badge.site-강남맛집 { background: rgba(13, 148, 136, .92); }
 .badge.delivery { background: rgba(37, 99, 235, .92); }
 .badge.warn { background: rgba(220, 38, 38, .95); }
+/* 채널 배지 — 사이트 배지(보라·핑크·청록)와 헷갈리지 않게 초록·보라·주황 계열 */
+.badge.ch-블로그 { background: rgba(5, 150, 105, .95); }
+.badge.ch-인스타 { background: rgba(147, 51, 234, .95); }
+.badge.ch-클립 { background: rgba(234, 88, 12, .95); }
+.badge.ch-쇼츠,
+.badge.ch-유튜브,
+.badge.ch-틱톡,
+.badge.ch-핀터레스트 { background: rgba(71, 85, 105, .92); }
 
 .dday {
   position: absolute;

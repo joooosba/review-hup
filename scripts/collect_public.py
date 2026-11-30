@@ -134,18 +134,54 @@ def region_label_from_text(text: str) -> list[str]:
     return found
 
 
+# 채널 분류: 사이트마다 부르는 이름이 달라(릴스·인스타그램·Clip 등) 화면 필터 기준 3종으로 묶는다.
+CHANNEL_ORDER = ["블로그", "인스타", "클립", "쇼츠", "유튜브", "틱톡", "핀터레스트", "기타"]
+CHANNEL_ALIASES = {
+    "blog": "블로그", "블로그": "블로그", "기자단": "블로그",
+    "insta": "인스타", "instagram": "인스타", "인스타": "인스타",
+    "인스타그램": "인스타", "reels": "인스타", "릴스": "인스타",
+    "clip": "클립", "클립": "클립", "naverclip": "클립",
+    "shorts": "쇼츠", "쇼츠": "쇼츠",
+    "youtube": "유튜브", "유튜브": "유튜브",
+    "tiktok": "틱톡", "틱톡": "틱톡",
+    "pin": "핀터레스트", "pinterest": "핀터레스트", "핀터레스트": "핀터레스트",
+}
+
+
+def channel_groups(label: str) -> list[str]:
+    """'블로그·클립' / 'BLOG_CLIP' / '릴스' 같은 표기를 화면 필터 기준 채널 목록으로 바꾼다."""
+    if not label:
+        return []
+    out: list[str] = []
+    for token in re.split(r"[·_+/,|]", label):
+        token = token.strip()
+        if not token:
+            continue
+        key = token.lower().replace(" ", "")
+        name = CHANNEL_ALIASES.get(key) or CHANNEL_ALIASES.get(token) or "기타"
+        if name not in out:
+            out.append(name)
+    return sorted(out, key=lambda c: CHANNEL_ORDER.index(c) if c in CHANNEL_ORDER else 99)
+
+
 def make_record(**kw) -> dict:
     amount = kw.get("amount")
     cap = kw.get("capacity") or 0
     app = kw.get("applicants") or 0
     ratio = round(app / cap, 2) if cap > 0 else None
+    channels = kw.get("channels")
+    if channels is None:
+        channels = channel_groups(kw.get("channel") or "")
+    else:
+        channels = channel_groups("·".join(channels))
     return {
         "site": kw["site"],
         "id": str(kw["id"]),
         "title": (kw.get("title") or "").strip(),
         "offer": (kw.get("offer") or "").strip(),
         "kind": kw.get("kind") or "방문형",
-        "channel": kw.get("channel") or "",
+        "channel": "·".join(channels) or (kw.get("channel") or ""),
+        "channels": channels,
         "regions": kw.get("regions") or [],
         "regionText": kw.get("regionText") or "",
         "applicants": app,
@@ -270,14 +306,16 @@ def collect_reviewnote() -> list[dict]:
 
 # ------------------------------------------------------------ 디너의여왕
 DQ_URL = "https://dinnerqueen.net/taste"
+# sns[]=blog 로 받으면 인스타·클립 캠페인이 빠지므로 all 로 전 채널을 받는다.
 DQ_AREAS = [
-    ({"ct": "지역", "area1": "서울", "area2": "여의도/영등포/구로", "sns[]": "blog"}, ["영등포구", "구로구"]),
-    ({"ct": "지역", "area1": "서울", "area2": "관악/신림", "sns[]": "blog"}, ["관악구"]),
-    ({"ct": "지역", "area1": "서울", "area2": "강서/목동/마곡", "sns[]": "blog"}, ["강서구", "양천구"]),
+    ({"ct": "지역", "area1": "서울", "area2": "여의도/영등포/구로", "sns[]": "all"}, ["영등포구", "구로구"]),
+    ({"ct": "지역", "area1": "서울", "area2": "관악/신림", "sns[]": "all"}, ["관악구"]),
+    ({"ct": "지역", "area1": "서울", "area2": "강서/목동/마곡", "sns[]": "all"}, ["강서구", "양천구"]),
 ]
+DQ_MAX_PAGES = 20
 
 
-def dq_cards(params: dict, max_pages: int = 8) -> list[dict]:
+def dq_cards(params: dict, max_pages: int = DQ_MAX_PAGES) -> list[dict]:
     cards, page = [], 1
     while page <= max_pages:
         q = {**params, "page": page}
@@ -318,17 +356,19 @@ def dq_record(item: dict, fallback_regions: list[str]) -> dict | None:
     img = c.select_one("img")
     kind = "배송형" if "배송" in badges else "방문형"
     regions = region_label_from_text(title_text) or list(fallback_regions)
-    channel = ""
-    for b in badges:
-        if b in ("릴스", "클립", "기자단"):
-            channel = b
+    # 카드 배지: 릴스=인스타, 클립=클립, 기자단=블로그. 배지가 없으면 블로그 캠페인이다.
+    channel = "블로그"
+    if "릴스" in badges or "인스타" in badges:
+        channel = "인스타"
+    elif "클립" in badges:
+        channel = "클립"
     return make_record(
         site="디너의여왕",
         id=m.group(1),
         title=title_text,
         offer=offer,
         kind=kind,
-        channel=channel or "블로그",
+        channel=channel,
         regions=regions if kind != "배송형" else [],
         regionText=" ".join(regions) if kind != "배송형" else "배송형",
         applicants=applicants,
@@ -357,7 +397,7 @@ def collect_dinnerqueen() -> list[dict]:
         time.sleep(DELAY)
 
     try:
-        items = dq_cards({"ct": "배송"}, max_pages=8)
+        items = dq_cards({"ct": "배송", "sns[]": "all"})
         for it in items:
             rec = dq_record(it, [])
             if rec:
