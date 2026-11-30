@@ -1937,8 +1937,8 @@
     renderAll();
     resolvePending();
     const bits = ['선정 ' + state.items.length + '건 자동 연동'];
-    if (res.added) bits.push('새로 ' + res.added + '건');
-    if (res.updated) bits.push('갱신 ' + res.updated + '건');
+    if (res.added) bits.push('새로 ' + res.added + '건 추가');
+    if (res.dropped) bits.push('신청 중 ' + res.dropped + '건 정리');
     syncMsg(syncMsgEl, bits.join(' · '));
     return res;
   }
