@@ -1086,9 +1086,19 @@
     return mm ? mm[1] + '.' + mm[2] + '.' + mm[3] : '';
   };
 
+  /* 표 순서: 예약 잡은 것(날짜·시간순) → 나머지(체험 마감일순) */
   function listRows() {
     const arr = state.items.filter((it) => matchStatus(it, state.listStatus));
-    arr.sort(compareItems);
+    const rank = (it) => (it.bookStatus ? 0 : (it.deadline ? 1 : 2));
+    arr.sort((a, b) => {
+      const r = rank(a) - rank(b);
+      if (r) return r;
+      if (rank(a) === 0) return compareItems(a, b);
+      const ad = a.deadline || '9999-99-99';
+      const bd = b.deadline || '9999-99-99';
+      if (ad !== bd) return ad < bd ? -1 : 1;
+      return compareItems(a, b);
+    });
     return arr;
   }
 
@@ -1115,6 +1125,9 @@
     return '<button type="button" class="bst ' + k + '" data-row-act="book"'
       + ' title="눌러서 예약 상태 바꾸기">' + label + '</button>';
   }
+
+  /* 신청 중(발표 대기)이고 예약 상태도 없는 항목 — date는 발표일이므로 예약일로 보여주지 않는다. */
+  const onlyApplied = (it) => effStatus(it) === 'applied' && !it.bookStatus;
 
   function rowClass(it) {
     const cls = ['row'];
@@ -1153,8 +1166,10 @@
       + '<td class="c-date">' + dateCellHtml(it.deadline) + '</td>'
       + '<td class="c-date">' + dateCellHtml(it.reviewDeadline) + '</td>'
       + '<td class="c-book">' + bookPillHtml(it) + '</td>'
-      + '<td class="c-date"><input type="date" data-row-field="date" value="' + esc(it.date || '') + '" aria-label="예약 날짜"></td>'
-      + '<td class="c-time"><input type="time" data-row-field="time" value="' + esc(it.time || '') + '" aria-label="예약 시간"></td>'
+      + '<td class="c-date">' + (onlyApplied(it) ? '<span class="t-dash" title="아직 예약 전입니다">—</span>'
+        : '<input type="date" data-row-field="date" value="' + esc(it.date || '') + '" aria-label="예약 날짜">') + '</td>'
+      + '<td class="c-time">' + (onlyApplied(it) ? '<span class="t-dash">—</span>'
+        : '<input type="time" data-row-field="time" value="' + esc(it.time || '') + '" aria-label="예약 시간">') + '</td>'
       + '<td class="c-note"><input type="text" data-row-field="note" value="' + esc(note) + '" placeholder="—" aria-label="비고"></td>'
       + '<td class="c-map">' + mapCell + '</td>'
       + '</tr>';
