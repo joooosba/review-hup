@@ -964,13 +964,15 @@
 
   const ymdOf = (d) => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
 
-  /* 달력에 올릴 항목: 예약 완료·예약 대기, 그리고 예약일이 있는 선정 체험단.
-     신청 중(발표일) 항목과 배송형은 달력에서 뺀다. */
+  /* 달력에 올릴 항목: 예약 완료·예약 대기, 그리고 예약일을 따로 정한 선정 체험단.
+     신청 중(발표일) 항목과 배송형, 마감일이 그대로 기본값인 항목은 달력에서 뺀다. */
   function itemsOnDate(iso) {
     return state.items.filter((it) => {
       if (it.date !== iso || isShip(it)) return false;
       if (it.bookStatus === 'done' || it.bookStatus === 'wait') return true;
-      return effStatus(it) === 'selected';
+      if (effStatus(it) !== 'selected') return false;
+      if (!it.deadline) return true;              // 마감일 없이 직접 담은 일정
+      return it.date !== it.deadline;             // 마감일과 다른 방문 예약일을 정한 경우
     }).sort((a, b) => {
       const at = a.time || '99:99';
       const bt = b.time || '99:99';
@@ -1022,7 +1024,8 @@
       const chips = booked.map((it) => {
         const k = it.bookStatus === 'done' ? 'done' : (it.bookStatus === 'wait' ? 'wait' : 'none');
         return '<button type="button" class="cal-item ' + k + '" data-id="' + esc(it.id) + '" title="' + esc(calTip(it)) + '">'
-          + '<b>' + esc(it.time || '--:--') + '</b> ' + esc(it.title)
+          + (it.time ? '<b>' + esc(it.time) + '</b> ' : '')
+          + esc(it.title)
           + (it.site ? ' <small>(' + esc(it.site) + ')</small>' : '') + '</button>';
       }).join('');
 
