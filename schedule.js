@@ -1482,6 +1482,7 @@
         bookCtx.mode = 'manual';
         setBookMode('manual');
         document.getElementById('bookTitle').textContent = '➕ 일정 직접 추가';
+        document.getElementById('bookSub').textContent = '목록에 없는 매장이나 외부 일정만 직접 적습니다.';
         document.getElementById('bookSave').textContent = '추가';
         bookForm.elements.title.focus();
       });
