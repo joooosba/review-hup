@@ -1251,16 +1251,16 @@
     return bits.join(' · ');
   }
 
-  /* 예약 전(bookStatus 없음)을 먼저, 예약 잡은 항목은 뒤에 따로 모은다. */
+  /* 예약 날짜가 아직 비어 있는 항목을 위에, 이미 날짜를 잡아 둔 항목은 아래에 따로 모은다. */
   function bookCandidates() {
     const all = state.items.filter((it) => effStatus(it) === 'selected');
-    const pending = all.filter((it) => !it.bookStatus).sort((a, b) => {
+    const pending = all.filter((it) => !it.date).sort((a, b) => {
       const ad = a.deadline || '9999-99-99';
       const bd = b.deadline || '9999-99-99';
       if (ad !== bd) return ad < bd ? -1 : 1;
       return String(a.title).localeCompare(String(b.title), 'ko');
     });
-    const booked = all.filter((it) => !!it.bookStatus).sort(compareItems);
+    const booked = all.filter((it) => !!it.date).sort(compareItems);
     return { pending: pending, booked: booked };
   }
 
@@ -1270,14 +1270,15 @@
     const g = bookCandidates();
     const parts = ['<option value="">— 체험단을 고르세요 —</option>'];
     if (g.pending.length) {
-      parts.push('<optgroup label="⏳ 아직 예약 전 · ' + g.pending.length + '곳">'
+      parts.push('<optgroup label="⏳ 예약 날짜 없음 · ' + g.pending.length + '곳">'
         + g.pending.map((it) => '<option value="' + esc(it.id) + '">' + esc(bookOptionLabel(it)) + '</option>').join('')
         + '</optgroup>');
     }
     if (g.booked.length) {
-      parts.push('<optgroup label="✅ 예약 잡은 체험단 · ' + g.booked.length + '곳">'
+      parts.push('<optgroup label="✅ 예약 날짜 있음 · ' + g.booked.length + '곳">'
         + g.booked.map((it) => '<option value="' + esc(it.id) + '">' + esc(bookOptionLabel(it))
-          + (it.bookStatus === 'done' ? ' — 🟢 예약 완료' : ' — 🟡 예약 대기') + '</option>').join('')
+          + ' — ' + (it.bookStatus === 'done' ? '🟢 예약 완료' : (it.bookStatus === 'wait' ? '🟡 예약 대기' : '예약 미정'))
+          + ' · ' + fmtDate(it.date) + '</option>').join('')
         + '</optgroup>');
     }
     if (!g.pending.length && !g.booked.length) {
