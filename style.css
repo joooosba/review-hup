@@ -909,7 +909,10 @@ select {
   box-shadow: var(--shadow);
 }
 
-.sched-card.is-visited { border-color: color-mix(in srgb, var(--cool) 45%, var(--line)); }
+.sched-card.is-visited {
+  border-color: color-mix(in srgb, var(--cool) 45%, var(--line));
+  opacity: .62;
+}
 
 .sched-order {
   flex: none;
@@ -1356,6 +1359,15 @@ body.modal-open { overflow: hidden; }
   border-style: dashed;
 }
 
+/* 다녀옴 배지 */
+.sched-meta .st.visited {
+  color: #065f46;
+  border-color: color-mix(in srgb, #059669 45%, var(--line));
+  background: color-mix(in srgb, #059669 12%, var(--panel-soft));
+}
+
+:root[data-theme="dark"] .sched-meta .st.visited { color: #6ee7b7; }
+
 :root[data-theme="dark"] .sched-meta .st.selected { color: #6ee7b7; }
 :root[data-theme="dark"] .sched-meta .st.applied { color: #c4b5fd; }
 
@@ -1409,6 +1421,25 @@ body.modal-open { overflow: hidden; }
   color: var(--muted);
   white-space: nowrap;
 }
+
+/* ✅ 다녀온 곳 보기 토글 (달력·리스트·지도 필터 바) */
+.chip.visited-toggle {
+  border-style: dashed;
+  font-weight: 800;
+}
+
+.chip.visited-toggle.on {
+  border-style: solid;
+  border-color: color-mix(in srgb, #059669 55%, var(--line));
+  background: color-mix(in srgb, #059669 13%, var(--panel));
+  color: #047857;
+}
+
+:root[data-theme="dark"] .chip.visited-toggle.on { color: #6ee7b7; }
+
+.chip.visited-toggle.empty { opacity: .55; }
+
+.chip.visited-toggle.on .chip-n { background: color-mix(in srgb, #059669 22%, transparent); }
 
 /* ------------------------------------------------------------------ 달력 */
 .cal-card {
@@ -1557,6 +1588,10 @@ body.modal-open { overflow: hidden; }
 .cal-item.dead b { color: #b91c1c; font-weight: 800; }
 .cal-item.done small, .cal-item.wait small { color: inherit; opacity: .78; }
 
+/* 다녀옴 체크로 뺀 달력 일정 — ‘다녀온 곳 보기’를 켰을 때 흐리게 보인다 */
+.cal-item.is-visited { opacity: .45; text-decoration: line-through; }
+.cal-item.is-visited small { text-decoration: none; }
+
 :root[data-theme="dark"] .cal-item.done { color: #6ee7b7; }
 :root[data-theme="dark"] .cal-item.wait { color: #fcd34d; }
 :root[data-theme="dark"] .cal-item.dead b { color: #f87171; }
@@ -1622,7 +1657,7 @@ body.modal-open { overflow: hidden; }
 
 .sched-table {
   width: 100%;
-  min-width: 1120px;
+  min-width: 1180px;
   border-collapse: separate;
   border-spacing: 0;
   font-size: .82rem;
@@ -1661,6 +1696,14 @@ body.modal-open { overflow: hidden; }
 .sched-table .c-time { width: 104px; }
 .sched-table .c-note { width: 170px; }
 .sched-table .c-map { width: 56px; text-align: center; }
+.sched-table .c-visited { width: 62px; text-align: center; white-space: nowrap; }
+.sched-table .c-visited input { width: 18px; height: 18px; accent-color: #059669; cursor: pointer; margin: 0; }
+
+/* 다녀옴 체크로 뺀 항목 — 기본은 목록에서 빠지고, ‘다녀온 곳 보기’를 켜면 흐리게 보인다 */
+.sched-table tbody tr.row-visited td { opacity: .45; }
+.sched-table tbody tr.row-visited td.c-visited { opacity: 1; }
+.t-sub .done-tag { color: #059669; }
+:root[data-theme="dark"] .t-sub .done-tag { color: #6ee7b7; }
 
 .site-tag {
   display: inline-block;
@@ -1772,6 +1815,15 @@ a.t-title:hover { color: var(--brand); text-decoration: underline; }
 .book-card { width: min(620px, 100%); }
 .book-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .book-grid .field.wide { grid-column: 1 / -1; }
+.book-grid .switch.book-visited {
+  grid-column: 1 / -1;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, #059669 42%, var(--line));
+  background: color-mix(in srgb, #059669 6%, var(--panel-soft));
+  color: var(--text);
+  font-weight: 700;
+}
 
 /* 선정된 체험단에서 고를 때는 자동으로 채워지는 항목을 숨긴다 */
 #bookForm.mode-pick .book-grid .auto { display: none; }

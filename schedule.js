@@ -80,7 +80,8 @@
     calY: now0.getFullYear(),
     calM: now0.getMonth(),
     calDeadline: false,              // 달력에 체험 마감일도 표시할지
-    listStatus: 'all'                // 리스트 상태 필터
+    listStatus: 'all',               // 리스트 상태 필터
+    showVisited: false               // ✅ 다녀온 곳 보기 (기본 OFF)
   };
 
   const mapEl = document.getElementById('map');
@@ -214,11 +215,17 @@
   /* 신청 중/선정됨 — 상태 표시가 없는(직접 추가한) 일정은 '선정됨'처럼 다룬다. */
   const effStatus = (it) => (it && it.status === 'applied' ? 'applied' : 'selected');
   const isShip = (it) => !!(it && it.kind === '배송형');
+  /* 다녀온 곳(방문 완료) — 체크하면 달력·리스트·지도·예약 추가에서 뺀다. */
+  const isVisited = (it) => !!(it && it.visited);
+  const countVisited = () => state.items.filter((it) => it.visited).length;
+  const countActive = () => state.items.length - countVisited();
+  /* 지금 화면에 올릴 항목 — '다녀온 곳 보기'가 꺼져 있으면 다녀온 곳은 뺀다. */
+  const shownItems = () => (state.showVisited ? state.items.slice() : state.items.filter((it) => !it.visited));
   /* 연동 데이터는 source, 직접 입력은 site 에 사이트명이 들어간다. */
   const siteOf = (it) => (it && (it.site || it.source)) || '';
-  /* 지도·노선에 올릴 수 있는 항목: 체크됐고 좌표가 있고 배송형이 아닌 것 */
+  /* 지도·노선에 올릴 수 있는 항목: 체크됐고 다녀오지 않았고 좌표가 있고 배송형이 아닌 것 */
   function selItems() {
-    return state.items.filter((it) => it.sel && !isShip(it) && isNum(it.lat) && isNum(it.lng));
+    return state.items.filter((it) => it.sel && !it.visited && !isShip(it) && isNum(it.lat) && isNum(it.lng));
   }
 
   function byId(id) {
@@ -572,8 +579,9 @@
 
   function renderMapNote(list) {
     const picked = list.length;
-    const selectedNoFix = state.items.filter((it) => it.sel && !isShip(it) && !(isNum(it.lat) && isNum(it.lng)));
-    const selectedShip = state.items.filter((it) => it.sel && isShip(it));
+    const selectedNoFix = state.items.filter((it) => it.sel && !it.visited && !isShip(it) && !(isNum(it.lat) && isNum(it.lng)));
+    const selectedShip = state.items.filter((it) => it.sel && !it.visited && isShip(it));
+    const selectedVisited = state.items.filter((it) => it.sel && it.visited && !isShip(it));
     const parts = [];
     if (!picked) {
       parts.push('🗺️ 일정 카드에서 <b>지도에 띄울 체험단을 선택해 주세요.</b>');
@@ -584,6 +592,7 @@
     if (approx.length) parts.push('동네 기준 대략 위치 <b>' + approx.length + '곳</b>');
     if (selectedNoFix.length) parts.push('위치 미확인 <b>' + selectedNoFix.length + '곳</b> — 카드의 <b>📍 위치</b>로 직접 찍어 주세요');
     if (selectedShip.length) parts.push('배송형 <b>' + selectedShip.length + '곳</b>은 지도에서 빠집니다');
+    if (selectedVisited.length) parts.push('다녀온 <b>' + selectedVisited.length + '곳</b>은 지도·노선에서 빠집니다');
     if (state.pickId) parts.push('<b>지도를 클릭</b>하면 위치를 지정합니다 (Esc 취소)');
     mapNoteEl.innerHTML = parts.join(' · ');
   }
@@ -627,7 +636,7 @@
 
   function visibleItems(statusOverride) {
     const t = todayISO();
-    let arr = state.items.slice();
+    let arr = shownItems();
     arr = arr.filter((it) => matchStatus(it, statusOverride || state.status));
     if (state.mode === 'today') {
       arr = arr.filter((it) => it.date === t);
@@ -682,6 +691,7 @@
 
     if (it.bookStatus === 'done') badges.push('<span class="st booked">🟢 예약 완료</span>');
     else if (it.bookStatus === 'wait') badges.push('<span class="st waitb">🟡 예약 대기</span>');
+    if (it.visited) badges.push('<span class="st visited">✅ 다녀옴</span>');
 
     if (applied) {
       badges.push(it.announce
@@ -709,8 +719,8 @@
     links.push('<a href="' + esc(naverSearch(it.title)) + '" target="_blank" rel="noopener">🔎 매장</a>');
     if (it.url) links.push('<a href="' + esc(it.url) + '" target="_blank" rel="noopener">🔗 체험단</a>');
 
-    const check = ship
-      ? '<span class="sched-check dim" title="배송형은 지도·노선에서 제외됩니다"><span>지도 제외</span></span>'
+    const check = (ship || it.visited)
+      ? '<span class="sched-check dim" title="' + (ship ? '배송형' : '다녀온 곳') + '은 지도·노선에서 제외됩니다"><span>지도 제외</span></span>'
       : '<label class="sched-check' + (it.sel ? ' on' : '') + '" title="체크하면 지도와 최적 노선에 들어갑니다">'
         + '<input type="checkbox" data-sact="sel"' + (it.sel ? ' checked' : '') + ' aria-label="지도·노선 포함">'
         + '<span>지도·노선</span></label>';
@@ -729,7 +739,7 @@
       + '  <div class="sched-meta">' + badges.join('') + '</div>'
       + (memoText ? '<p class="sched-memo">' + esc(memoText) + '</p>' : '')
       + '  <div class="sched-actions">'
-      + '    <button type="button" class="tgl' + (it.visited ? ' on' : '') + '" data-sact="visited">' + (it.visited ? '✅ 방문 완료' : '방문 완료') + '</button>'
+      + '    <button type="button" class="tgl' + (it.visited ? ' on' : '') + '" data-sact="visited" title="다녀온 곳으로 체크하면 달력·리스트·지도에서 빠집니다">' + (it.visited ? '✅ 다녀옴' : '다녀옴') + '</button>'
       + '    <button type="button" class="tgl' + (it.reviewed ? ' on' : '') + '" data-sact="reviewed">' + (it.reviewed ? '✅ 리뷰 완료' : '리뷰 완료') + '</button>'
       + links.join('')
       + '    <button type="button" data-sact="pin" title="지도에서 위치 직접 지정">📍 위치</button>'
@@ -740,12 +750,13 @@
   }
 
   function renderStatusCounts() {
+    const base = shownItems();
     const map = {
-      all: state.items.length,
-      selected: state.items.length,
+      all: base.length,
+      selected: base.length,
       applied: 0,
-      booked: state.items.filter((it) => it.bookStatus === 'done').length,
-      waiting: state.items.filter((it) => it.bookStatus === 'wait').length
+      booked: base.filter((it) => it.bookStatus === 'done').length,
+      waiting: base.filter((it) => it.bookStatus === 'wait').length
     };
     document.querySelectorAll('#statusChips [data-count]').forEach((el) => {
       el.textContent = String(map[el.dataset.count] || 0);
@@ -755,7 +766,7 @@
   function renderSelCount() {
     const el = document.getElementById('selCount');
     if (!el) return;
-    const n = state.items.filter((it) => it.sel && !isShip(it)).length;
+    const n = state.items.filter((it) => it.sel && !isShip(it) && !it.visited).length;
     const m = selItems().length;
     el.textContent = n
       ? ('선택 ' + n + '곳' + (m < n ? ' (지도 ' + m + '곳)' : ''))
@@ -771,8 +782,12 @@
       const total = state.items.length;
       if (total) {
         const chip = document.querySelector('#dateChips .chip');
+        const hiddenVisited = countVisited() && !state.showVisited;
         emptyEl.innerHTML = '<p class="empty-emoji">🔍</p><p><b>이 조건에 맞는 일정이 없습니다.</b></p>'
-          + '<p class="muted">다른 날짜·상태를 고르거나 <b>전체 예정</b>·<b>지난 일정 포함</b>을 눌러 보세요. (저장된 일정 ' + total + '건)</p>'
+          + '<p class="muted">' + (hiddenVisited
+            ? '다녀온 곳 <b>' + countVisited() + '건</b>이 빠져 있습니다. 위의 <b>✅ 다녀온 곳 보기</b>를 켜면 볼 수 있습니다.'
+            : '다른 날짜·상태를 고르거나 <b>전체 예정</b>·<b>지난 일정 포함</b>을 눌러 보세요. (저장된 일정 ' + total + '건)')
+          + '</p>'
           + '<div class="empty-actions"><button type="button" class="ghost-btn" data-sact="mode-all">지난 일정 포함</button></div>';
         void chip;
       } else {
@@ -846,8 +861,8 @@
   function computeRoute() {
     const base = state.items;
     const usable = selItems();
-    const skipped = base.filter((it) => it.sel && !isShip(it) && !(isNum(it.lat) && isNum(it.lng)));
-    const pickedCount = base.filter((it) => it.sel && !isShip(it)).length;
+    const skipped = base.filter((it) => it.sel && !it.visited && !isShip(it) && !(isNum(it.lat) && isNum(it.lng)));
+    const pickedCount = base.filter((it) => it.sel && !it.visited && !isShip(it)).length;
     if (!usable.length) {
       state.route = null;
       renderAll();
@@ -969,6 +984,7 @@
      신청 중(발표일) 항목과 배송형, 마감일이 그대로 기본값인 항목은 달력에서 뺀다. */
   function itemsOnDate(iso) {
     return state.items.filter((it) => {
+      if (it.visited && !state.showVisited) return false;   // 다녀온 곳은 기본으로 빼둔다
       if (it.date !== iso || isShip(it)) return false;
       if (it.bookStatus === 'done' || it.bookStatus === 'wait') return true;
       if (effStatus(it) !== 'selected') return false;
@@ -1013,7 +1029,7 @@
       const hol = HOLIDAYS[iso] || '';
       const booked = itemsOnDate(iso);
       const deads = state.calDeadline
-        ? state.items.filter((it) => it.deadline === iso && !isShip(it) && !booked.some((x) => x.id === it.id))
+        ? state.items.filter((it) => it.deadline === iso && !isShip(it) && !it.visited && !booked.some((x) => x.id === it.id))
         : [];
 
       const cls = ['cal-cell'];
@@ -1025,7 +1041,7 @@
 
       const chips = booked.map((it) => {
         const k = it.bookStatus === 'done' ? 'done' : (it.bookStatus === 'wait' ? 'wait' : 'none');
-        return '<button type="button" class="cal-item ' + k + '" data-id="' + esc(it.id) + '" title="' + esc(calTip(it)) + '">'
+        return '<button type="button" class="cal-item ' + k + (it.visited ? ' is-visited' : '') + '" data-id="' + esc(it.id) + '" title="' + esc(calTip(it)) + '">'
           + (it.time ? '<b>' + esc(it.time) + '</b> ' : '')
           + esc(it.title)
           + (siteOf(it) ? ' <small>(' + esc(siteOf(it)) + ')</small>' : '') + '</button>';
@@ -1087,7 +1103,7 @@
 
   /* 표 순서: 예약 잡은 것(날짜·시간순) → 나머지(체험 마감일순) */
   function listRows() {
-    const arr = state.items.filter((it) => matchStatus(it, state.listStatus));
+    const arr = shownItems().filter((it) => matchStatus(it, state.listStatus));
     const rank = (it) => (it.bookStatus ? 0 : (it.deadline ? 1 : 2));
     arr.sort((a, b) => {
       const r = rank(a) - rank(b);
@@ -1102,18 +1118,19 @@
   }
 
   function renderListCounts() {
+    const base = shownItems();
     const map = {
-      all: state.items.length,
-      selected: state.items.length,
+      all: base.length,
+      selected: base.length,
       applied: 0,
-      booked: state.items.filter((it) => it.bookStatus === 'done').length,
-      waiting: state.items.filter((it) => it.bookStatus === 'wait').length
+      booked: base.filter((it) => it.bookStatus === 'done').length,
+      waiting: base.filter((it) => it.bookStatus === 'wait').length
     };
     document.querySelectorAll('#listStatusChips [data-lcount]').forEach((el) => {
       el.textContent = String(map[el.dataset.lcount] || 0);
     });
     if (listSumEl) {
-      const pending = state.items.filter((it) => !it.bookStatus).length;
+      const pending = base.filter((it) => !it.bookStatus).length;
       listSumEl.innerHTML = '체험단 <b>' + map.all + '</b>건 · 예약 완료 <b>' + map.booked
         + '</b> · 예약 대기 <b>' + map.waiting + '</b> · 예약 미정 <b>' + pending + '</b>';
     }
@@ -1134,6 +1151,7 @@
     if (it.bookStatus === 'done') cls.push('row-done');
     else if (it.bookStatus === 'wait') cls.push('row-wait');
     if (isShip(it)) cls.push('row-ship');
+    if (it.visited) cls.push('row-visited');
     return cls.join(' ');
   }
 
@@ -1153,6 +1171,7 @@
     const sub = [];
     if (isShip(it)) sub.push('<span class="ship">📦 배송형</span>');
     if (effStatus(it) === 'applied') sub.push('⏳ 신청 중' + (it.announce ? ' · 발표 ' + fmtDot(it.announce) : ''));
+    if (it.visited) sub.push('<span class="done-tag">✅ 다녀옴</span>');
     const amount = it.amount || it.offers || '';
     const note = it.note || '';
     const mapCell = isShip(it)
@@ -1172,6 +1191,8 @@
         : '<input type="time" data-row-field="time" value="' + esc(it.time || '') + '" aria-label="예약 시간">') + '</td>'
       + '<td class="c-note"><input type="text" data-row-field="note" value="' + esc(note) + '" placeholder="—" aria-label="비고"></td>'
       + '<td class="c-map">' + mapCell + '</td>'
+      + '<td class="c-visited"><input type="checkbox" data-row-field="visited"' + (it.visited ? ' checked' : '')
+      + ' aria-label="다녀옴" title="체크하면 다녀온 곳으로 빼서 달력·리스트·지도에서 숨깁니다"></td>'
       + '</tr>';
   }
 
@@ -1181,8 +1202,11 @@
     renderListCounts();
     const rows = listRows();
     if (!rows.length) {
-      tbodyEl.innerHTML = '<tr><td colspan="10"><div class="table-empty"><b>이 조건에 맞는 일정이 없습니다.</b><br>'
-        + (state.items.length ? '다른 상태를 골라 보세요.' : '‘체험단 찾기’에서 일정을 담거나 위의 ‘일정 추가’로 등록해 보세요.')
+      tbodyEl.innerHTML = '<tr><td colspan="11"><div class="table-empty"><b>이 조건에 맞는 일정이 없습니다.</b><br>'
+        + (state.items.length ? (countVisited() && !state.showVisited
+          ? '다녀온 곳 ' + countVisited() + '건은 빠져 있습니다. 위의 ✅ 다녀온 곳 보기를 켜면 볼 수 있습니다.'
+          : '다른 상태를 골라 보세요.')
+          : '‘체험단 찾기’에서 일정을 담거나 위의 ‘일정 추가’로 등록해 보세요.')
         + '</div></td></tr>';
       return;
     }
@@ -1226,6 +1250,11 @@
         afterSelChange();
         return;
       }
+      if (name === 'visited') {
+        it.visited = field.checked;
+        afterVisitedChange(it);
+        return;
+      }
       if (name === 'date') it.date = field.value || '';
       else if (name === 'time') it.time = field.value || '';
       else if (name === 'note') it.note = field.value.trim();
@@ -1253,7 +1282,8 @@
 
   /* 예약 날짜가 아직 비어 있는 항목을 위에, 이미 날짜를 잡아 둔 항목은 아래에 따로 모은다. */
   function bookCandidates() {
-    const all = state.items.filter((it) => effStatus(it) === 'selected');
+    /* 다녀온 곳은 예약 추가 드롭다운에서도 뺀다. */
+    const all = state.items.filter((it) => effStatus(it) === 'selected' && !it.visited);
     const pending = all.filter((it) => !it.date).sort((a, b) => {
       const ad = a.deadline || '9999-99-99';
       const bd = b.deadline || '9999-99-99';
@@ -1360,6 +1390,7 @@
       f.date.value = it.date || '';
       f.time.value = it.time || '';
       f.note.value = it.note || '';
+      f.visited.checked = !!it.visited;
       titleEl.textContent = '📋 예약 수정';
       subEl.textContent = (siteOf(it) ? siteOf(it) + ' · ' : '')
         + '바꾼 내용은 이 브라우저에 바로 저장되고 달력·리스트에 반영됩니다.';
@@ -1416,9 +1447,12 @@
       it.time = f.time.value || '';
       it.bookStatus = f.bookStatus.value || '';
       it.note = f.note.value.trim();
+      it.visited = !!f.visited.checked;
+      if (state.pickId === it.id && it.visited) state.pickId = null;
       saveState();
       closeBookModal();
-      renderAll();
+      if (state.route) computeRoute();
+      else renderAll();
       resolvePending();
       toast('「' + it.title + '」 ' + (it.bookStatus === 'done' ? '예약 완료'
         : (it.bookStatus === 'wait' ? '예약 대기' : '예약 미정'))
@@ -1437,7 +1471,8 @@
       bookStatus: f.bookStatus.value,
       date: f.date.value,
       time: f.time.value,
-      note: f.note.value.trim()
+      note: f.note.value.trim(),
+      visited: !!f.visited.checked
     };
     /* 2) 이미 있는 일정의 예약 정보를 고치는 경우 */
     if (bookCtx.mode === 'edit' && bookCtx.id) {
@@ -1445,9 +1480,11 @@
       if (!it) { closeBookModal(); return; }
       Object.assign(it, data);
       if (data.site) it.source = data.site;      // 연동 항목은 source로 사이트를 구분한다
+      if (state.pickId === it.id && it.visited) state.pickId = null;
       saveState();
       closeBookModal();
-      renderAll();
+      if (state.route) computeRoute();
+      else renderAll();
       toast('예약 정보를 저장했습니다');
       return;
     }
@@ -1504,16 +1541,34 @@
 
   function renderSubSum() {
     if (!subSumEl) return;
-    const done = state.items.filter((it) => it.bookStatus === 'done').length;
-    const wait = state.items.filter((it) => it.bookStatus === 'wait').length;
-    const pending = state.items.filter((it) => !it.bookStatus).length;
-    subSumEl.innerHTML = '체험단 <b>' + state.items.length + '</b> · 예약 완료 <b>' + done
-      + '</b> · 예약 대기 <b>' + wait + '</b> · 미정 <b>' + pending + '</b>';
+    const base = shownItems();
+    const done = base.filter((it) => it.bookStatus === 'done').length;
+    const wait = base.filter((it) => it.bookStatus === 'wait').length;
+    const pending = base.filter((it) => !it.bookStatus).length;
+    const vis = countVisited();
+    subSumEl.innerHTML = '체험단 <b>' + base.length + '</b> · 예약 완료 <b>' + done
+      + '</b> · 예약 대기 <b>' + wait + '</b> · 미정 <b>' + pending + '</b>'
+      + (state.showVisited && vis ? ' · <b>다녀옴 ' + vis + '</b>' : '');
+  }
+
+  /* ✅ 다녀온 곳 보기 토글 — 달력·리스트·지도 필터 바의 버튼을 같은 상태로 맞춘다. */
+  function renderVisitedToggles() {
+    const n = countVisited();
+    document.querySelectorAll('[data-vtoggle]').forEach((btn) => {
+      btn.classList.toggle('on', state.showVisited);
+      btn.setAttribute('aria-pressed', state.showVisited ? 'true' : 'false');
+      btn.classList.toggle('empty', n === 0);
+      btn.title = n
+        ? (state.showVisited ? '다녀온 ' + n + '건을 흐리게 보는 중 — 누르면 다시 뺍니다' : '다녀온 ' + n + '건을 흐리게 보여 줍니다')
+        : '아직 다녀옴으로 체크한 곳이 없습니다';
+      const c = btn.querySelector('[data-vcount]');
+      if (c) c.textContent = String(n);
+    });
   }
 
   /* ---------------------------------------------------------------- 렌더 */
   function renderBadge() {
-    const n = state.items.length;
+    const n = countActive();
     badgeEl.textContent = String(n);
     badgeEl.hidden = n === 0;
   }
@@ -1522,6 +1577,7 @@
     renderBadge();
     renderStatusCounts();
     renderSelCount();
+    renderVisitedToggles();
     renderList();
     renderCalendar();
     renderTable();
@@ -2006,6 +2062,18 @@
     else renderAll();
   }
 
+  /* 다녀옴 체크/해제 — 즉시 저장하고 달력·리스트·지도·드롭다운을 다시 그린다. */
+  function afterVisitedChange(it) {
+    if (state.pickId === it.id) state.pickId = null;
+    saveState();
+    if (state.route) computeRoute();
+    else renderAll();
+    renderTable(true);        // 입력 중이던 칸이 있어도 바로 다시 그려 즉시 빠지게 한다
+    toast(it.visited
+      ? '✅ 「' + it.title + '」 다녀온 곳으로 뺐습니다 — ‘다녀온 곳 보기’로 확인'
+      : '「' + it.title + '」 다시 목록에 넣었습니다');
+  }
+
   function bind() {
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.view));
@@ -2047,6 +2115,18 @@
     const listAddBtn = document.getElementById('listAdd');
     if (listAddBtn) listAddBtn.addEventListener('click', () => openBookModal(null, {}));
 
+    /* ✅ 다녀온 곳 보기 토글 (달력·리스트·지도 필터 바 공통) */
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-vtoggle]');
+      if (!btn) return;
+      state.showVisited = !state.showVisited;
+      renderAll();
+      const n = countVisited();
+      note(state.showVisited
+        ? '다녀온 곳 <b>' + n + '건</b>을 흐리게 표시합니다. 체크를 풀면 다시 목록으로 돌아갑니다.'
+        : '다녀온 곳 <b>' + n + '건</b>을 다시 뺐습니다.');
+    });
+
     const statusChips = document.getElementById('statusChips');
     if (statusChips) {
       statusChips.addEventListener('click', (e) => {
@@ -2068,7 +2148,7 @@
           state.items.forEach((it) => { it.sel = false; });
           note('지도·노선 선택을 모두 해제했습니다.');
         } else if (mode === 'selected') {
-          state.items.forEach((it) => { it.sel = !isShip(it) && effStatus(it) === 'selected'; });
+          state.items.forEach((it) => { it.sel = !isShip(it) && !it.visited && effStatus(it) === 'selected'; });
           note('선정된 체험단만 지도에 올렸습니다. 몇 곳만 남기려면 카드의 체크를 풀어 주세요.');
         } else {
           const ids = {};
@@ -2166,7 +2246,7 @@
       if (!it) return;
       if (act === 'visited') {
         it.visited = !it.visited;
-        afterChange();
+        afterVisitedChange(it);
       } else if (act === 'reviewed') {
         it.reviewed = !it.reviewed;
         afterChange();

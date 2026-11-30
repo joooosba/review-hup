@@ -7,7 +7,7 @@
 <title>체험단 대시보드 · 구로·영등포·관악</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="style.css?v=20261130i">
+<link rel="stylesheet" href="style.css?v=20261130j">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
 </head>
 <body>
@@ -148,6 +148,8 @@
           </div>
           <h2 class="cal-title" id="calTitle">2026년 11월</h2>
           <div class="cal-tools">
+            <button class="chip visited-toggle" type="button" data-vtoggle aria-pressed="false"
+                    title="다녀온 곳을 흐리게 보여 줍니다">✅ 다녀온 곳 보기 <b class="chip-n" data-vcount>0</b></button>
             <label class="switch cal-toggle">
               <input type="checkbox" id="calDeadline">
               <span>마감일도 표시</span>
@@ -182,6 +184,10 @@
               <button class="chip" type="button" data-lstatus="waiting">⏳ 예약 대기 <b class="chip-n" data-lcount="waiting">0</b></button>
             </div>
           </div>
+          <div class="filter-group">
+            <button class="chip visited-toggle" type="button" data-vtoggle aria-pressed="false"
+                    title="다녀온 곳을 흐리게 보여 줍니다">✅ 다녀온 곳 보기 <b class="chip-n" data-vcount>0</b></button>
+          </div>
           <div class="filter-group list-tools">
             <span class="list-sum" id="listSum"></span>
             <button class="ghost-btn" type="button" id="listAdd">➕ 일정 추가</button>
@@ -203,13 +209,14 @@
               <th class="c-time" scope="col">예약 시간</th>
               <th class="c-note" scope="col">비고</th>
               <th class="c-map" scope="col">지도</th>
+              <th class="c-visited" scope="col" title="체크하면 다녀온 곳으로 빼서 달력·리스트·지도에서 숨깁니다">다녀옴</th>
             </tr>
           </thead>
           <tbody id="schedTbody"></tbody>
         </table>
       </div>
       <p class="list-tip">표에서 바꾼 <b>예약 상태·날짜·시간·비고</b>는 이 브라우저에 바로 저장되고 <b>📅 달력</b>에도 즉시 반영됩니다.
-        <span class="muted">예약 상태 알약을 누르면 예약 대기 ↔ 예약 완료가 바뀝니다.</span></p>
+        <span class="muted">예약 상태 알약을 누르면 예약 대기 ↔ 예약 완료가 바뀝니다. <b>다녀옴</b>을 체크하면 달력·리스트·지도에서 빠지고, 위의 <b>✅ 다녀온 곳 보기</b>로 다시 볼 수 있습니다.</span></p>
     </section>
 
     <!-- ================================================= 지도 & 최적 동선 -->
@@ -223,6 +230,10 @@
               <button class="chip" type="button" data-status="booked">✅ 예약 완료 <b class="chip-n" data-count="booked">0</b></button>
               <button class="chip" type="button" data-status="waiting">⏳ 예약 대기 <b class="chip-n" data-count="waiting">0</b></button>
             </div>
+          </div>
+          <div class="filter-group">
+            <button class="chip visited-toggle" type="button" data-vtoggle aria-pressed="false"
+                    title="다녀온 곳을 흐리게 보여 줍니다">✅ 다녀온 곳 보기 <b class="chip-n" data-vcount>0</b></button>
           </div>
         </div>
 
@@ -354,6 +365,9 @@
           <input type="time" name="time"></label>
         <label class="field wide">비고
           <input type="text" name="note" placeholder="예: 2인 방문, 주차 불가"></label>
+        <label class="switch book-visited">
+          <input type="checkbox" name="visited">
+          <span>다녀옴 (방문 완료 — 달력·리스트·지도에서 빼기)</span></label>
       </div>
       <div class="modal-actions">
         <a class="ghost-btn" id="bookLink" href="#" target="_blank" rel="noopener" hidden>🔗 원문 열기</a>
@@ -369,6 +383,6 @@
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer
         onerror="var s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';document.head.appendChild(s);"></script>
 <script src="app.js?v=20261125c" defer></script>
-<script src="schedule.js?v=20261130i" defer></script>
+<script src="schedule.js?v=20261130j" defer></script>
 </body>
 </html>
