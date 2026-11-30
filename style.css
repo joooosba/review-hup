@@ -1818,8 +1818,8 @@ a.t-title:hover { color: var(--brand); text-decoration: underline; }
   .brand h1 { font-size: 1rem; }
   .logo { width: 34px; height: 34px; font-size: 18px; }
   .sub { white-space: normal; font-size: .68rem; line-height: 1.4; }
-  .topbar-right { margin-left: auto; }
-  .updated { font-size: .66rem; max-width: 210px; white-space: normal; }
+  .topbar-right { margin-left: auto; align-items: center; }
+  .updated { display: none; }   /* 좁은 화면에서는 갱신 시각을 숨긴다(연동 패널에 표시됨) */
   .subtab { padding: 7px 11px; font-size: .78rem; }
   .cal-cell { min-height: 88px; padding: 5px 5px 6px; }
   .cal-item { font-size: .62rem; padding: 2px 4px; }
