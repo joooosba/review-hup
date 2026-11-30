@@ -215,6 +215,8 @@
   /* 신청 중/선정됨 — 상태 표시가 없는(직접 추가한) 일정은 '선정됨'처럼 다룬다. */
   const effStatus = (it) => (it && it.status === 'applied' ? 'applied' : 'selected');
   const isShip = (it) => !!(it && it.kind === '배송형');
+  /* 연동 데이터는 source, 직접 입력은 site 에 사이트명이 들어간다. */
+  const siteOf = (it) => (it && (it.site || it.source)) || '';
   /* 지도·노선에 올릴 수 있는 항목: 체크됐고 좌표가 있고 배송형이 아닌 것 */
   function selItems() {
     return state.items.filter((it) => it.sel && !isShip(it) && isNum(it.lat) && isNum(it.lng));
@@ -985,7 +987,8 @@
     const bits = [];
     if (it.time) bits.push(it.time);
     bits.push(it.title);
-    if (it.site) bits.push('(' + it.site + ')');
+    const site = siteOf(it);
+    if (site) bits.push('(' + site + ')');
     bits.push('· ' + (it.bookStatus === 'done' ? '예약 완료' : (it.bookStatus === 'wait' ? '예약 대기' : '예약일 미정')));
     if (it.note) bits.push('· ' + it.note);
     return bits.join(' ');
@@ -1026,7 +1029,7 @@
         return '<button type="button" class="cal-item ' + k + '" data-id="' + esc(it.id) + '" title="' + esc(calTip(it)) + '">'
           + (it.time ? '<b>' + esc(it.time) + '</b> ' : '')
           + esc(it.title)
-          + (it.site ? ' <small>(' + esc(it.site) + ')</small>' : '') + '</button>';
+          + (siteOf(it) ? ' <small>(' + esc(siteOf(it)) + ')</small>' : '') + '</button>';
       }).join('');
 
       const deadChips = deads.map((it) => '<button type="button" class="cal-item dead"'
@@ -1144,7 +1147,7 @@
       : '<input type="checkbox" data-row-field="sel"' + (it.sel ? ' checked' : '') + ' aria-label="지도·노선 포함">';
 
     return '<tr data-id="' + esc(it.id) + '" class="' + rowClass(it) + '">'
-      + '<td class="c-site">' + (it.site ? '<span class="site-tag">' + esc(it.site) + '</span>' : '<span class="t-dash">—</span>') + '</td>'
+      + '<td class="c-site">' + (siteOf(it) ? '<span class="site-tag">' + esc(siteOf(it)) + '</span>' : '<span class="t-dash">—</span>') + '</td>'
       + '<td class="c-title">' + title + (sub.length ? '<span class="t-sub">' + sub.join(' ') + '</span>' : '') + '</td>'
       + '<td class="c-amount">' + (amount ? '<span class="t-amount" title="' + esc(amount) + '">' + esc(amount) + '</span>' : '<span class="t-dash">—</span>') + '</td>'
       + '<td class="c-date">' + dateCellHtml(it.deadline) + '</td>'
@@ -1234,7 +1237,7 @@
     const saveEl = document.getElementById('bookSave');
     if (it) {
       f.title.value = it.title || '';
-      f.site.value = it.site || '';
+      f.site.value = siteOf(it);
       f.amount.value = it.amount || '';
       f.deadline.value = it.deadline || '';
       f.reviewDeadline.value = it.reviewDeadline || '';
@@ -1291,7 +1294,7 @@
       const it = byId(bookCtx.id);
       if (!it) { closeBookModal(); return; }
       Object.assign(it, data);
-      if (!it.source && data.site) it.source = data.site;
+      if (data.site) it.source = data.site;      // 연동 항목은 source로 사이트를 구분한다
       saveState();
       closeBookModal();
       renderAll();
