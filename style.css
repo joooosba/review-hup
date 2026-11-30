@@ -1696,7 +1696,7 @@ body.modal-open { overflow: hidden; }
 .sched-table .c-time { width: 104px; }
 .sched-table .c-note { width: 170px; }
 .sched-table .c-map { width: 56px; text-align: center; }
-.sched-table .c-visited { width: 62px; text-align: center; white-space: nowrap; }
+.sched-table .c-visited { width: 58px; text-align: center; white-space: nowrap; }
 .sched-table .c-visited input { width: 18px; height: 18px; accent-color: #059669; cursor: pointer; margin: 0; }
 
 /* 다녀옴 체크로 뺀 항목 — 기본은 목록에서 빠지고, ‘다녀온 곳 보기’를 켜면 흐리게 보인다 */

@@ -1179,6 +1179,8 @@
       : '<input type="checkbox" data-row-field="sel"' + (it.sel ? ' checked' : '') + ' aria-label="지도·노선 포함">';
 
     return '<tr data-id="' + esc(it.id) + '" class="' + rowClass(it) + '">'
+      + '<td class="c-visited"><input type="checkbox" data-row-field="visited"' + (it.visited ? ' checked' : '')
+      + ' aria-label="다녀옴" title="체크하면 다녀온 곳으로 빼서 달력·리스트·지도에서 숨깁니다"></td>'
       + '<td class="c-site">' + (siteOf(it) ? '<span class="site-tag">' + esc(siteOf(it)) + '</span>' : '<span class="t-dash">—</span>') + '</td>'
       + '<td class="c-title">' + title + (sub.length ? '<span class="t-sub">' + sub.join(' ') + '</span>' : '') + '</td>'
       + '<td class="c-amount">' + (amount ? '<span class="t-amount" title="' + esc(amount) + '">' + esc(amount) + '</span>' : '<span class="t-dash">—</span>') + '</td>'
@@ -1191,8 +1193,6 @@
         : '<input type="time" data-row-field="time" value="' + esc(it.time || '') + '" aria-label="예약 시간">') + '</td>'
       + '<td class="c-note"><input type="text" data-row-field="note" value="' + esc(note) + '" placeholder="—" aria-label="비고"></td>'
       + '<td class="c-map">' + mapCell + '</td>'
-      + '<td class="c-visited"><input type="checkbox" data-row-field="visited"' + (it.visited ? ' checked' : '')
-      + ' aria-label="다녀옴" title="체크하면 다녀온 곳으로 빼서 달력·리스트·지도에서 숨깁니다"></td>'
       + '</tr>';
   }
 

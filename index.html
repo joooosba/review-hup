@@ -7,7 +7,7 @@
 <title>체험단 대시보드 · 구로·영등포·관악</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="style.css?v=20261130j">
+<link rel="stylesheet" href="style.css?v=20261130k">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
 </head>
 <body>
@@ -199,6 +199,7 @@
         <table class="sched-table" id="schedTable">
           <thead>
             <tr>
+              <th class="c-visited" scope="col" title="체크하면 다녀온 곳으로 빼서 달력·리스트·지도에서 숨깁니다">다녀옴</th>
               <th class="c-site" scope="col">체험단 사이트</th>
               <th class="c-title" scope="col">가게 명</th>
               <th class="c-amount" scope="col">금액</th>
@@ -209,7 +210,6 @@
               <th class="c-time" scope="col">예약 시간</th>
               <th class="c-note" scope="col">비고</th>
               <th class="c-map" scope="col">지도</th>
-              <th class="c-visited" scope="col" title="체크하면 다녀온 곳으로 빼서 달력·리스트·지도에서 숨깁니다">다녀옴</th>
             </tr>
           </thead>
           <tbody id="schedTbody"></tbody>
@@ -383,6 +383,6 @@
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer
         onerror="var s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';document.head.appendChild(s);"></script>
 <script src="app.js?v=20261125c" defer></script>
-<script src="schedule.js?v=20261130j" defer></script>
+<script src="schedule.js?v=20261130k" defer></script>
 </body>
 </html>
