@@ -7,7 +7,7 @@
 <title>체험단 대시보드 · 구로·영등포·관악</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="style.css?v=20261125e">
+<link rel="stylesheet" href="style.css?v=20261130a">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
 </head>
 <body>
@@ -32,7 +32,7 @@
     <button class="tab-btn on" type="button" role="tab" id="tabFinder" aria-selected="true"
             aria-controls="view-finder" data-view="finder">🔍 체험단 찾기</button>
     <button class="tab-btn" type="button" role="tab" id="tabSchedule" aria-selected="false"
-            aria-controls="view-schedule" data-view="schedule">🗺️ 내 일정 &amp; 최적 동선
+            aria-controls="view-schedule" data-view="schedule">🗓️ 내 일정
       <span class="tab-badge" id="schedBadge" hidden>0</span></button>
   </div>
 </nav>
@@ -124,7 +124,7 @@
       <div id="syncLock">
         <div class="sync-head">
           <b>🔐 내 체험단 연동</b>
-          <span class="sync-sub">리뷰노트 · 강남맛집 · 레뷰 · 디너의여왕 · 리뷰플레이스의 <b>선정된</b> 체험단과 <b>신청 완료·발표 대기 중</b>인 체험단을 암호화 파일에서 불러와 아래 목록·지도에 채웁니다.</span>
+          <span class="sync-sub">리뷰노트 · 강남맛집 · 레뷰 · 디너의여왕 · 리뷰플레이스의 <b>선정된</b> 체험단과 <b>신청 완료·발표 대기 중</b>인 체험단을 암호화 파일에서 불러와 아래 달력·리스트·지도에 채웁니다.</span>
         </div>
         <div class="sync-form">
           <input type="password" id="syncPw" inputmode="numeric" autocomplete="current-password"
@@ -147,103 +147,192 @@
       </div>
     </section>
 
-    <section class="panel sched-controls" aria-label="일정 조건">
-      <div class="filter-row">
-        <div class="filter-group">
-          <span class="filter-label">상태</span>
-          <div class="chips" id="statusChips">
-            <button class="chip on" type="button" data-status="all">전체 <b class="chip-n" data-count="all">0</b></button>
-            <button class="chip" type="button" data-status="selected">✅ 선정됨 <b class="chip-n" data-count="selected">0</b></button>
-            <button class="chip" type="button" data-status="applied">⏳ 신청 중 <b class="chip-n" data-count="applied">0</b></button>
+    <nav class="subtabs" id="schedSubtabs" aria-label="내 일정 보기 전환">
+      <button class="subtab on" type="button" data-sub="calendar" aria-pressed="true">📅 달력</button>
+      <button class="subtab" type="button" data-sub="list" aria-pressed="false">📋 체험단 리스트</button>
+      <button class="subtab" type="button" data-sub="map" aria-pressed="false">🗺️ 지도 &amp; 최적 동선</button>
+      <span class="subtabs-sum" id="subSum"></span>
+    </nav>
+
+    <!-- ============================================================ 달력 -->
+    <section id="sub-calendar" class="subview" aria-label="달력">
+      <div class="cal-card">
+        <div class="cal-toolbar">
+          <div class="cal-nav">
+            <button class="ghost-btn cal-nav-btn" type="button" id="calPrev" aria-label="이전 달">‹</button>
+            <button class="ghost-btn" type="button" id="calToday">오늘</button>
+            <button class="ghost-btn cal-nav-btn" type="button" id="calNext" aria-label="다음 달">›</button>
+          </div>
+          <h2 class="cal-title" id="calTitle">2026년 11월</h2>
+          <div class="cal-tools">
+            <label class="switch cal-toggle">
+              <input type="checkbox" id="calDeadline">
+              <span>마감일도 표시</span>
+            </label>
           </div>
         </div>
-      </div>
-
-      <div class="filter-row">
-        <div class="filter-group">
-          <span class="filter-label">지도·노선</span>
-          <div class="chips" id="selChips">
-            <button class="chip" type="button" data-sel="none">선택 해제</button>
-            <button class="chip" type="button" data-sel="selected">선정만 전체 선택</button>
-            <button class="chip" type="button" data-sel="visible">현재 목록 전체 선택</button>
+        <div class="cal-scroll">
+          <div class="cal-weekdays" aria-hidden="true">
+            <span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span>
           </div>
-          <span class="sel-count" id="selCount">0곳 선택</span>
+          <div class="cal-grid" id="calGrid" role="grid" aria-label="월간 일정"></div>
         </div>
-      </div>
-
-      <div class="filter-row">
-        <div class="filter-group">
-          <span class="filter-label">날짜</span>
-          <div class="chips" id="dateChips">
-            <button class="chip on" type="button" data-date="upcoming">전체 예정</button>
-            <button class="chip" type="button" data-date="today">오늘</button>
-            <button class="chip" type="button" data-date="week">이번 주</button>
-            <button class="chip" type="button" data-date="all">지난 일정 포함</button>
-          </div>
-          <input type="date" id="datePick" aria-label="날짜 직접 선택">
+        <div class="cal-legend">
+          <span class="pill done">예약 완료</span>
+          <span class="pill wait">예약 대기</span>
+          <span class="pill none">예약일 미정 · 선정</span>
+          <span class="pill dead">체험 마감</span>
+          <span class="cal-hint">날짜 칸을 누르면 일정 추가, 일정을 누르면 바로 수정할 수 있습니다.</span>
         </div>
-      </div>
-
-      <div class="filter-row">
-        <div class="filter-group origin-group">
-          <span class="filter-label">출발지</span>
-          <select id="originPreset" aria-label="출발지 프리셋"></select>
-          <input type="text" id="originInput" placeholder="주소·역 이름 직접 입력" aria-label="출발지 직접 입력">
-          <button class="ghost-btn" type="button" id="originApply">적용</button>
-          <button class="ghost-btn" type="button" id="originGeo">📍 현재 위치</button>
-        </div>
-      </div>
-
-      <div class="filter-row action-row">
-        <button class="primary-btn" type="button" id="routeBtn">🧭 최적 노선 계산</button>
-        <button class="ghost-btn" type="button" id="routeClear" hidden>경로 지우기</button>
-        <button class="ghost-btn" type="button" id="addToggle">➕ 일정 직접 추가</button>
-        <span class="origin-now" id="originNow"></span>
-        <span class="grow"></span>
-        <button class="ghost-btn" type="button" id="exportBtn">⬇️ JSON 백업</button>
-        <button class="ghost-btn" type="button" id="importBtn">⬆️ 불러오기</button>
-        <input type="file" id="importFile" accept="application/json,.json" hidden>
       </div>
     </section>
 
-    <form class="panel add-form" id="addForm" hidden>
-      <div class="add-grid">
-        <label class="field">매장명
-          <input type="text" name="title" required placeholder="예: 엉클피자 문래본점"></label>
-        <label class="field">주소·역
-          <input type="text" name="address" placeholder="예: 서울 영등포구 문래동 / 신림역"></label>
-        <label class="field">방문 날짜
-          <input type="date" name="date" required></label>
-        <label class="field">방문 시간
-          <input type="time" name="time"></label>
-        <label class="field">마감일
-          <input type="date" name="deadline"></label>
-        <label class="field wide">메모
-          <input type="text" name="memo" placeholder="예: 2인 식사권, 주차 불가"></label>
-      </div>
-      <div class="add-actions">
-        <button type="submit" class="primary-btn">저장</button>
-        <button type="button" class="ghost-btn" id="addCancel">닫기</button>
-      </div>
-    </form>
-
-    <div class="sched-layout">
-      <div class="map-col">
-        <div id="map" aria-label="일정 지도"></div>
-        <p class="map-tip" id="mapTip">체크한 체험단만 지도에 표시됩니다. 카드의 <b>지도·노선 포함</b>을 눌러 2~3곳만 골라 보세요.</p>
-        <div class="map-note" id="mapNote"></div>
-      </div>
-      <div class="list-col">
-        <div id="routeSummary" class="route-summary" hidden></div>
-        <div id="schedList" class="sched-list" aria-live="polite"></div>
-        <div id="schedEmpty" class="empty" hidden>
-          <p class="empty-emoji">🗓️</p>
-          <p><b>아직 담은 일정이 없습니다.</b></p>
-          <p class="muted">‘체험단 찾기’에서 <b>📅 일정 담기</b>를 누르거나 위의 <b>➕ 일정 직접 추가</b>로 매장을 등록해 보세요.</p>
+    <!-- ====================================================== 체험단 리스트 -->
+    <section id="sub-list" class="subview" aria-label="체험단 리스트" hidden>
+      <section class="panel list-controls" aria-label="리스트 필터">
+        <div class="filter-row">
+          <div class="filter-group">
+            <span class="filter-label">상태</span>
+            <div class="chips" id="listStatusChips">
+              <button class="chip on" type="button" data-lstatus="all">전체 <b class="chip-n" data-lcount="all">0</b></button>
+              <button class="chip" type="button" data-lstatus="selected">✅ 선정됨 <b class="chip-n" data-lcount="selected">0</b></button>
+              <button class="chip" type="button" data-lstatus="applied">⏳ 신청 중 <b class="chip-n" data-lcount="applied">0</b></button>
+              <button class="chip" type="button" data-lstatus="booked">🟢 예약 완료 <b class="chip-n" data-lcount="booked">0</b></button>
+              <button class="chip" type="button" data-lstatus="waiting">🟡 예약 대기 <b class="chip-n" data-lcount="waiting">0</b></button>
+            </div>
+          </div>
+          <div class="filter-group list-tools">
+            <span class="list-sum" id="listSum"></span>
+            <button class="ghost-btn" type="button" id="listAdd">➕ 일정 추가</button>
+          </div>
         </div>
-        <div id="schedNote" class="sched-note" hidden></div>
+      </section>
+
+      <div class="table-wrap">
+        <table class="sched-table" id="schedTable">
+          <thead>
+            <tr>
+              <th class="c-site" scope="col">체험단 사이트</th>
+              <th class="c-title" scope="col">가게 명</th>
+              <th class="c-amount" scope="col">금액</th>
+              <th class="c-date" scope="col">체험 마감일</th>
+              <th class="c-date" scope="col">리뷰 등록 마감일</th>
+              <th class="c-book" scope="col">예약 상태</th>
+              <th class="c-date" scope="col">예약 날짜</th>
+              <th class="c-time" scope="col">예약 시간</th>
+              <th class="c-note" scope="col">비고</th>
+              <th class="c-map" scope="col">지도</th>
+            </tr>
+          </thead>
+          <tbody id="schedTbody"></tbody>
+        </table>
       </div>
-    </div>
+      <p class="list-tip">표에서 바꾼 <b>예약 상태·날짜·시간·비고</b>는 이 브라우저에 바로 저장되고 <b>📅 달력</b>에도 즉시 반영됩니다.
+        <span class="muted">예약 상태 알약을 누르면 예약 대기 ↔ 예약 완료가 바뀝니다.</span></p>
+    </section>
+
+    <!-- ================================================= 지도 & 최적 동선 -->
+    <section id="sub-map" class="subview" aria-label="지도와 최적 동선" hidden>
+      <section class="panel sched-controls" aria-label="일정 조건">
+        <div class="filter-row">
+          <div class="filter-group">
+            <span class="filter-label">상태</span>
+            <div class="chips" id="statusChips">
+              <button class="chip on" type="button" data-status="all">전체 <b class="chip-n" data-count="all">0</b></button>
+              <button class="chip" type="button" data-status="selected">✅ 선정됨 <b class="chip-n" data-count="selected">0</b></button>
+              <button class="chip" type="button" data-status="applied">⏳ 신청 중 <b class="chip-n" data-count="applied">0</b></button>
+              <button class="chip" type="button" data-status="booked">🟢 예약 완료 <b class="chip-n" data-count="booked">0</b></button>
+              <button class="chip" type="button" data-status="waiting">🟡 예약 대기 <b class="chip-n" data-count="waiting">0</b></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="filter-row">
+          <div class="filter-group">
+            <span class="filter-label">지도·노선</span>
+            <div class="chips" id="selChips">
+              <button class="chip" type="button" data-sel="none">선택 해제</button>
+              <button class="chip" type="button" data-sel="selected">선정만 전체 선택</button>
+              <button class="chip" type="button" data-sel="visible">현재 목록 전체 선택</button>
+            </div>
+            <span class="sel-count" id="selCount">0곳 선택</span>
+          </div>
+        </div>
+
+        <div class="filter-row">
+          <div class="filter-group">
+            <span class="filter-label">예약 날짜</span>
+            <div class="chips" id="dateChips">
+              <button class="chip on" type="button" data-date="upcoming">전체 예정</button>
+              <button class="chip" type="button" data-date="today">오늘</button>
+              <button class="chip" type="button" data-date="week">이번 주</button>
+              <button class="chip" type="button" data-date="all">지난 일정 포함</button>
+            </div>
+            <input type="date" id="datePick" aria-label="날짜 직접 선택">
+          </div>
+        </div>
+
+        <div class="filter-row">
+          <div class="filter-group origin-group">
+            <span class="filter-label">출발지</span>
+            <select id="originPreset" aria-label="출발지 프리셋"></select>
+            <input type="text" id="originInput" placeholder="주소·역 이름 직접 입력" aria-label="출발지 직접 입력">
+            <button class="ghost-btn" type="button" id="originApply">적용</button>
+            <button class="ghost-btn" type="button" id="originGeo">📍 현재 위치</button>
+          </div>
+        </div>
+
+        <div class="filter-row action-row">
+          <button class="primary-btn" type="button" id="routeBtn">🧭 최적 노선 계산</button>
+          <button class="ghost-btn" type="button" id="routeClear" hidden>경로 지우기</button>
+          <button class="ghost-btn" type="button" id="addToggle">➕ 일정 직접 추가</button>
+          <span class="origin-now" id="originNow"></span>
+          <span class="grow"></span>
+          <button class="ghost-btn" type="button" id="exportBtn">⬇️ JSON 백업</button>
+          <button class="ghost-btn" type="button" id="importBtn">⬆️ 불러오기</button>
+          <input type="file" id="importFile" accept="application/json,.json" hidden>
+        </div>
+      </section>
+
+      <form class="panel add-form" id="addForm" hidden>
+        <div class="add-grid">
+          <label class="field">매장명
+            <input type="text" name="title" required placeholder="예: 엉클피자 문래본점"></label>
+          <label class="field">주소·역
+            <input type="text" name="address" placeholder="예: 서울 영등포구 문래동 / 신림역"></label>
+          <label class="field">방문 날짜
+            <input type="date" name="date" required></label>
+          <label class="field">방문 시간
+            <input type="time" name="time"></label>
+          <label class="field">마감일
+            <input type="date" name="deadline"></label>
+          <label class="field wide">메모
+            <input type="text" name="memo" placeholder="예: 2인 식사권, 주차 불가"></label>
+        </div>
+        <div class="add-actions">
+          <button type="submit" class="primary-btn">저장</button>
+          <button type="button" class="ghost-btn" id="addCancel">닫기</button>
+        </div>
+      </form>
+
+      <div class="sched-layout">
+        <div class="map-col">
+          <div id="map" aria-label="일정 지도"></div>
+          <p class="map-tip" id="mapTip">체크한 체험단만 지도에 표시됩니다. 카드의 <b>지도·노선 포함</b>을 눌러 2~3곳만 골라 보세요.</p>
+          <div class="map-note" id="mapNote"></div>
+        </div>
+        <div class="list-col">
+          <div id="routeSummary" class="route-summary" hidden></div>
+          <div id="schedList" class="sched-list" aria-live="polite"></div>
+          <div id="schedEmpty" class="empty" hidden>
+            <p class="empty-emoji">🗓️</p>
+            <p><b>아직 담은 일정이 없습니다.</b></p>
+            <p class="muted">‘체험단 찾기’에서 <b>📅 일정 담기</b>를 누르거나 위의 <b>➕ 일정 직접 추가</b>로 매장을 등록해 보세요.</p>
+          </div>
+          <div id="schedNote" class="sched-note" hidden></div>
+        </div>
+      </div>
+    </section>
   </div>
 </main>
 
@@ -273,9 +362,49 @@
   </div>
 </div>
 
+<div class="modal" id="bookModal" hidden>
+  <div class="modal-card book-card" role="dialog" aria-modal="true" aria-labelledby="bookTitle">
+    <h2 id="bookTitle">예약 수정</h2>
+    <p class="modal-sub" id="bookSub"></p>
+    <form id="bookForm">
+      <div class="book-grid">
+        <label class="field wide">가게 명
+          <input type="text" name="title" required placeholder="예: 모루"></label>
+        <label class="field">체험단 사이트
+          <input type="text" name="site" placeholder="예: 디너의 여왕"></label>
+        <label class="field">금액
+          <input type="text" name="amount" placeholder="예: 5만원"></label>
+        <label class="field">체험 마감일
+          <input type="date" name="deadline"></label>
+        <label class="field">리뷰 등록 마감일
+          <input type="date" name="reviewDeadline"></label>
+        <label class="field">예약 상태
+          <select name="bookStatus">
+            <option value="wait">예약 대기</option>
+            <option value="done">예약 완료</option>
+            <option value="">예약 미정</option>
+          </select></label>
+        <label class="field">예약 날짜
+          <input type="date" name="date"></label>
+        <label class="field">예약 시간
+          <input type="time" name="time"></label>
+        <label class="field wide">비고
+          <input type="text" name="note" placeholder="예: 2인 방문, 주차 불가"></label>
+      </div>
+      <div class="modal-actions">
+        <a class="ghost-btn" id="bookLink" href="#" target="_blank" rel="noopener" hidden>🔗 원문 열기</a>
+        <button type="button" class="ghost-btn danger" id="bookDelete" hidden>🗑 삭제</button>
+        <span class="grow"></span>
+        <button type="button" class="ghost-btn" id="bookCancel">취소</button>
+        <button type="submit" class="primary-btn" id="bookSave">저장</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" defer
         onerror="var s=document.createElement('script');s.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';document.head.appendChild(s);"></script>
 <script src="app.js?v=20261125c" defer></script>
-<script src="schedule.js?v=20261125i" defer></script>
+<script src="schedule.js?v=20261130a" defer></script>
 </body>
 </html>

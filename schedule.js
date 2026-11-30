@@ -8,6 +8,7 @@
 
   const LS_KEY = 'rh-sched-v1';
   const GEO_KEY = 'rh-sched-geo-v1';
+  const SUB_KEY = 'rh-sched-sub-v1';      // 마지막으로 보던 하위 뷰(달력·리스트·지도)
   const GEO_DELAY = 1150;                 // Nominatim 이용 정책: 초당 1회 이하
   const TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 
@@ -65,6 +66,7 @@
   })();
 
   /* ---------------------------------------------------------------- 상태 */
+  const now0 = new Date();
   const state = {
     items: [],
     origin: { label: '구로구', lat: 37.4952, lng: 126.8877, kind: 'preset' },
@@ -73,7 +75,12 @@
     status: 'all',
     pickDate: '',
     route: null,
-    pickId: null
+    pickId: null,
+    sub: 'calendar',                 // calendar | list | map
+    calY: now0.getFullYear(),
+    calM: now0.getMonth(),
+    calDeadline: false,              // 달력에 체험 마감일도 표시할지
+    listStatus: 'all'                // 리스트 상태 필터
   };
 
   const mapEl = document.getElementById('map');
@@ -90,6 +97,22 @@
   const addForm = document.getElementById('addForm');
   const modal = document.getElementById('schedModal');
   const modalForm = document.getElementById('modalForm');
+
+  const subEls = {
+    calendar: document.getElementById('sub-calendar'),
+    list: document.getElementById('sub-list'),
+    map: document.getElementById('sub-map')
+  };
+  const calGridEl = document.getElementById('calGrid');
+  const calTitleEl = document.getElementById('calTitle');
+  const calDeadlineEl = document.getElementById('calDeadline');
+  const tbodyEl = document.getElementById('schedTbody');
+  const subSumEl = document.getElementById('subSum');
+  const listSumEl = document.getElementById('listSum');
+  const bookModal = document.getElementById('bookModal');
+  const bookForm = document.getElementById('bookForm');
+  const bookLinkEl = document.getElementById('bookLink');
+  const bookDeleteEl = document.getElementById('bookDelete');
 
   /* ---------------------------------------------------------------- 유틸 */
   const isNum = (v) => typeof v === 'number' && isFinite(v);
@@ -207,15 +230,20 @@
   /* ---------------------------------------------------------------- 저장 */
   function normalizeItem(raw) {
     const it = raw || {};
+    const hasDate = Object.prototype.hasOwnProperty.call(it, 'date');
     return {
       id: it.id || uid(),
       cid: it.cid || '',
       site: it.site || '',
       title: it.title || '(이름 없음)',
       address: it.address || '',
-      date: it.date || todayISO(),
+      date: hasDate ? String(it.date || '') : todayISO(),
       time: it.time || '',
       deadline: it.deadline || '',
+      reviewDeadline: it.reviewDeadline || '',
+      amount: it.amount || '',
+      bookStatus: it.bookStatus === 'done' ? 'done' : (it.bookStatus === 'wait' ? 'wait' : ''),
+      note: it.note || '',
       memo: it.memo || '',
       url: it.url || '',
       source: it.source || '',
@@ -412,6 +440,7 @@
   function ensureMap() {
     if (map) return true;
     if (view.hidden) return false;          // 숨겨진 탭에서는 지도를 만들지 않는다 (크기 0 오류 방지)
+    if (subEls.map && subEls.map.hidden) return false;
     if (!window.L) {
       if (!mapMsgShown) {
         mapEl.innerHTML = '<div class="map-empty">지도(Leaflet)를 불러오지 못했습니다.<br>'
@@ -488,6 +517,7 @@
 
   function renderMap() {
     if (!ensureMap()) return;
+    if (subEls.map && subEls.map.hidden) return;   // 지도 뷰가 아닐 때는 그리지 않음
     map.invalidateSize({ animate: false });
     markerLayer.clearLayers();
 
@@ -573,31 +603,39 @@
 
   /* -------------------------------------------------------------- 목록·필터 */
   function compareItems(a, b) {
-    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    const ad = a.date || '9999-99-99';   // 예약일 미정은 뒤로 보낸다
+    const bd = b.date || '9999-99-99';
+    if (ad !== bd) return ad < bd ? -1 : 1;
     const at = a.time || '99:99';
     const bt = b.time || '99:99';
     if (at !== bt) return at < bt ? -1 : 1;
     return (a.createdAt || 0) - (b.createdAt || 0);
   }
 
-  function visibleItems() {
+  /* 상태 필터(선정·신청 중·예약 완료·예약 대기) 공통 처리 */
+  function matchStatus(it, status) {
+    if (status === 'applied') return effStatus(it) === 'applied';
+    if (status === 'selected') return effStatus(it) === 'selected';
+    if (status === 'booked') return it.bookStatus === 'done';
+    if (status === 'waiting') return it.bookStatus === 'wait';
+    return true;
+  }
+
+  function visibleItems(statusOverride) {
     const t = todayISO();
     let arr = state.items.slice();
-    if (state.status === 'applied') {
-      arr = arr.filter((it) => effStatus(it) === 'applied');
-    } else if (state.status === 'selected') {
-      arr = arr.filter((it) => effStatus(it) === 'selected');
-    }
+    arr = arr.filter((it) => matchStatus(it, statusOverride || state.status));
     if (state.mode === 'today') {
       arr = arr.filter((it) => it.date === t);
     } else if (state.mode === 'week') {
       const r = weekRange();
-      arr = arr.filter((it) => it.date >= r[0] && it.date <= r[1]);
+      arr = arr.filter((it) => it.date && it.date >= r[0] && it.date <= r[1]);
     } else if (state.mode === 'date') {
       arr = arr.filter((it) => it.date === state.pickDate);
     } else if (state.mode === 'upcoming') {
-      /* 신청 중 항목은 '발표일'이 지나도 목록에서 사라지지 않게 한다(결과 반영 전까지 계속 보여야 함) */
-      arr = arr.filter((it) => it.date >= t || effStatus(it) === 'applied');
+      /* 신청 중 항목은 '발표일'이 지나도 목록에서 사라지지 않게 하고,
+         예약일이 아직 없는 항목(예약 대기)도 계속 보이게 한다. */
+      arr = arr.filter((it) => !it.date || it.date >= t || effStatus(it) === 'applied');
     }
     arr.sort(compareItems);
     if (state.route && state.route.ids && state.route.ids.length) {
@@ -613,7 +651,9 @@
   function dateHead(iso, count) {
     const div = document.createElement('div');
     div.className = 'sched-date-head';
-    div.innerHTML = '<b>' + fmtDate(iso) + '</b><span>' + relLabel(iso) + ' · ' + count + '곳</span>';
+    div.innerHTML = iso
+      ? '<b>' + fmtDate(iso) + '</b><span>' + relLabel(iso) + ' · ' + count + '곳</span>'
+      : '<b>📌 예약일 미정</b><span>' + count + '곳</span>';
     return div;
   }
 
@@ -636,12 +676,15 @@
     if (ship) badges.push('<span class="st ship">📦 배송형</span>');
     else if (it.kind && it.kind !== '방문형') badges.push('<span class="where">' + esc(it.kind) + '</span>');
 
+    if (it.bookStatus === 'done') badges.push('<span class="st booked">🟢 예약 완료</span>');
+    else if (it.bookStatus === 'wait') badges.push('<span class="st waitb">🟡 예약 대기</span>');
+
     if (applied) {
       badges.push(it.announce
         ? '<span class="when">📣 발표 ' + fmtDate(it.announce) + ' ' + ddayShort(it.announce, '발표') + '</span>'
         : '<span class="when">📣 발표일 미정</span>');
     } else {
-      badges.push('<span class="when">' + fmtDate(it.date) + (it.time ? ' ' + it.time : ' 시간 미정') + '</span>');
+      badges.push('<span class="when">' + (it.date ? fmtDate(it.date) + (it.time ? ' ' + it.time : ' 시간 미정') : '📌 예약일 미정') + '</span>');
     }
 
     if (it.address) {
@@ -696,7 +739,13 @@
     const all = state.items.length;
     const applied = state.items.filter((it) => effStatus(it) === 'applied').length;
     const selected = all - applied;
-    const map = { all: all, selected: selected, applied: applied };
+    const map = {
+      all: all,
+      selected: selected,
+      applied: applied,
+      booked: state.items.filter((it) => it.bookStatus === 'done').length,
+      waiting: state.items.filter((it) => it.bookStatus === 'wait').length
+    };
     document.querySelectorAll('#statusChips [data-count]').forEach((el) => {
       el.textContent = String(map[el.dataset.count] || 0);
     });
@@ -864,6 +913,423 @@
     routeClear.hidden = false;
   }
 
+  /* ================================================================ 하위 뷰
+     📅 달력 · 📋 체험단 리스트 · 🗺️ 지도 & 최적 동선 */
+  function loadSub() {
+    try {
+      const v = localStorage.getItem(SUB_KEY);
+      if (v === 'calendar' || v === 'list' || v === 'map') state.sub = v;
+    } catch (e) { /* 기본값(달력) 사용 */ }
+  }
+
+  function setSub(name) {
+    if (!subEls[name]) name = 'calendar';
+    state.sub = name;
+    Object.keys(subEls).forEach((k) => {
+      if (subEls[k]) subEls[k].hidden = k !== name;
+    });
+    document.querySelectorAll('#schedSubtabs .subtab').forEach((b) => {
+      const on = b.dataset.sub === name;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    try { localStorage.setItem(SUB_KEY, name); } catch (e) { /* 무시 */ }
+    if (name === 'calendar') renderCalendar();
+    else if (name === 'list') renderTable(true);
+    else {
+      if (ensureMap()) map.invalidateSize({ animate: false });
+      renderMap();
+    }
+  }
+
+  /* ------------------------------------------------------------ 달력 */
+  /* 대한민국 공휴일(2026~2027) — 날짜 칸 색과 이름 표시에만 쓴다. */
+  const HOLIDAYS = {
+    '2026-01-01': '신정',
+    '2026-02-16': '설 연휴', '2026-02-17': '설날', '2026-02-18': '설 연휴',
+    '2026-03-01': '삼일절',
+    '2026-05-05': '어린이날', '2026-05-24': '부처님오신날',
+    '2026-06-03': '지방선거', '2026-06-06': '현충일',
+    '2026-08-15': '광복절',
+    '2026-09-24': '추석 연휴', '2026-09-25': '추석', '2026-09-26': '추석 연휴',
+    '2026-10-03': '개천절', '2026-10-09': '한글날', '2026-12-25': '성탄절',
+    '2027-01-01': '신정',
+    '2027-02-06': '설 연휴', '2027-02-07': '설날', '2027-02-08': '설 연휴',
+    '2027-03-01': '삼일절',
+    '2027-05-05': '어린이날', '2027-05-13': '부처님오신날', '2027-06-06': '현충일',
+    '2027-08-15': '광복절',
+    '2027-09-14': '추석 연휴', '2027-09-15': '추석', '2027-09-16': '추석 연휴',
+    '2027-10-03': '개천절', '2027-10-09': '한글날', '2027-12-25': '성탄절'
+  };
+
+  const ymdOf = (d) => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+
+  /* 달력에 올릴 항목: 예약 완료·예약 대기, 그리고 예약일이 있는 선정 체험단.
+     신청 중(발표일) 항목과 배송형은 달력에서 뺀다. */
+  function itemsOnDate(iso) {
+    return state.items.filter((it) => {
+      if (it.date !== iso || isShip(it)) return false;
+      if (it.bookStatus === 'done' || it.bookStatus === 'wait') return true;
+      return effStatus(it) === 'selected';
+    }).sort((a, b) => {
+      const at = a.time || '99:99';
+      const bt = b.time || '99:99';
+      if (at !== bt) return at < bt ? -1 : 1;
+      return String(a.title).localeCompare(String(b.title), 'ko');
+    });
+  }
+
+  function calTip(it) {
+    const bits = [];
+    if (it.time) bits.push(it.time);
+    bits.push(it.title);
+    if (it.site) bits.push('(' + it.site + ')');
+    bits.push('· ' + (it.bookStatus === 'done' ? '예약 완료' : (it.bookStatus === 'wait' ? '예약 대기' : '예약일 미정')));
+    if (it.note) bits.push('· ' + it.note);
+    return bits.join(' ');
+  }
+
+  function renderCalendar() {
+    if (!calGridEl) return;
+    const y = state.calY;
+    const m = state.calM;
+    calTitleEl.textContent = y + '년 ' + (m + 1) + '월';
+    const startPad = new Date(y, m, 1).getDay();          // 일요일 시작
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const weeks = Math.ceil((startPad + daysInMonth) / 7);
+    const t = todayISO();
+    const out = [];
+
+    for (let i = 0; i < weeks * 7; i += 1) {
+      const day = 1 - startPad + i;
+      const d = new Date(y, m, day);
+      const iso = ymdOf(d);
+      const dow = d.getDay();
+      const inMonth = d.getMonth() === m;
+      const hol = HOLIDAYS[iso] || '';
+      const booked = itemsOnDate(iso);
+      const deads = state.calDeadline
+        ? state.items.filter((it) => it.deadline === iso && !isShip(it) && !booked.some((x) => x.id === it.id))
+        : [];
+
+      const cls = ['cal-cell'];
+      if (!inMonth) cls.push('out');
+      if (dow === 0) cls.push('sun');
+      if (dow === 6) cls.push('sat');
+      if (hol) cls.push('hol');
+      if (iso === t) cls.push('is-today');
+
+      const chips = booked.map((it) => {
+        const k = it.bookStatus === 'done' ? 'done' : (it.bookStatus === 'wait' ? 'wait' : 'none');
+        return '<button type="button" class="cal-item ' + k + '" data-id="' + esc(it.id) + '" title="' + esc(calTip(it)) + '">'
+          + '<b>' + esc(it.time || '--:--') + '</b> ' + esc(it.title)
+          + (it.site ? ' <small>(' + esc(it.site) + ')</small>' : '') + '</button>';
+      }).join('');
+
+      const deadChips = deads.map((it) => '<button type="button" class="cal-item dead"'
+        + ' data-dead="' + esc(it.id) + '" title="체험 마감 · ' + esc(it.title) + '">'
+        + '<b>마감</b> ' + esc(it.title) + '</button>').join('');
+
+      out.push('<div class="' + cls.join(' ') + '" data-date="' + iso + '" role="gridcell" tabindex="0"'
+        + ' aria-label="' + esc(fmtDate(iso) + (booked.length ? ' · 일정 ' + booked.length + '건' : '')) + '">'
+        + '<div class="cal-top"><span class="cal-num">' + d.getDate() + '</span>'
+        + (hol ? '<em class="cal-hol">' + esc(hol) + '</em>' : '') + '</div>'
+        + '<div class="cal-items">' + chips + deadChips + '</div>'
+        + '</div>');
+    }
+    calGridEl.innerHTML = out.join('');
+  }
+
+  function calShift(delta) {
+    const d = new Date(state.calY, state.calM + delta, 1);
+    state.calY = d.getFullYear();
+    state.calM = d.getMonth();
+    renderCalendar();
+  }
+
+  function calGoToday() {
+    const d = new Date();
+    state.calY = d.getFullYear();
+    state.calM = d.getMonth();
+    renderCalendar();
+  }
+
+  function bindCalendar() {
+    if (!calGridEl) return;
+    calGridEl.addEventListener('click', (e) => {
+      const dead = e.target.closest('[data-dead]');
+      if (dead) { openBookModal(dead.dataset.dead); return; }
+      const chip = e.target.closest('.cal-item');
+      if (chip && chip.dataset.id) { openBookModal(chip.dataset.id); return; }
+      const cell = e.target.closest('.cal-cell');
+      if (cell && cell.dataset.date) openBookModal(null, { date: cell.dataset.date });
+    });
+    calGridEl.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.target.closest('.cal-item')) return;      // 일정 버튼은 자기 클릭을 그대로 쓴다
+      const cell = e.target.closest('.cal-cell');
+      if (!cell) return;
+      e.preventDefault();
+      openBookModal(null, { date: cell.dataset.date });
+    });
+  }
+
+  /* ------------------------------------------------------ 체험단 리스트 표 */
+  const fmtDot = (iso) => {
+    const mm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    return mm ? mm[1] + '.' + mm[2] + '.' + mm[3] : '';
+  };
+
+  function listRows() {
+    const arr = state.items.filter((it) => matchStatus(it, state.listStatus));
+    arr.sort(compareItems);
+    return arr;
+  }
+
+  function renderListCounts() {
+    const map = {
+      all: state.items.length,
+      selected: state.items.filter((it) => effStatus(it) === 'selected').length,
+      applied: state.items.filter((it) => effStatus(it) === 'applied').length,
+      booked: state.items.filter((it) => it.bookStatus === 'done').length,
+      waiting: state.items.filter((it) => it.bookStatus === 'wait').length
+    };
+    document.querySelectorAll('#listStatusChips [data-lcount]').forEach((el) => {
+      el.textContent = String(map[el.dataset.lcount] || 0);
+    });
+    if (listSumEl) {
+      listSumEl.innerHTML = '일정 <b>' + map.all + '</b>건 · 예약 완료 <b>' + map.booked
+        + '</b> · 예약 대기 <b>' + map.waiting + '</b>';
+    }
+  }
+
+  function bookPillHtml(it) {
+    const k = it.bookStatus === 'done' ? 'done' : (it.bookStatus === 'wait' ? 'wait' : 'none');
+    const label = k === 'done' ? '🟢 예약 완료' : (k === 'wait' ? '🟡 예약 대기' : '예약 미정');
+    return '<button type="button" class="bst ' + k + '" data-row-act="book"'
+      + ' title="눌러서 예약 상태 바꾸기">' + label + '</button>';
+  }
+
+  function rowClass(it) {
+    const cls = ['row'];
+    if (it.bookStatus === 'done') cls.push('row-done');
+    else if (it.bookStatus === 'wait') cls.push('row-wait');
+    if (isShip(it)) cls.push('row-ship');
+    return cls.join(' ');
+  }
+
+  function dateCellHtml(iso) {
+    if (!iso) return '<span class="t-dash">—</span>';
+    const n = daysLeft(iso);
+    const soon = n !== null && n <= 3;
+    const label = n === null ? '' : (n < 0 ? (Math.abs(n) + '일 지남') : (n === 0 ? '오늘' : 'D-' + n));
+    return '<span class="t-date">' + esc(fmtDot(iso)) + '</span>'
+      + (label ? '<span class="t-dday' + (soon ? ' soon' : '') + '">' + esc(label) + '</span>' : '');
+  }
+
+  function tableRow(it) {
+    const title = it.url
+      ? '<a class="t-title" href="' + esc(it.url) + '" target="_blank" rel="noopener">' + esc(it.title) + '</a>'
+      : '<span class="t-title">' + esc(it.title) + '</span>';
+    const sub = [];
+    if (isShip(it)) sub.push('<span class="ship">📦 배송형</span>');
+    if (effStatus(it) === 'applied') sub.push('⏳ 신청 중' + (it.announce ? ' · 발표 ' + fmtDot(it.announce) : ''));
+    const amount = it.amount || it.offers || '';
+    const note = it.note || '';
+    const mapCell = isShip(it)
+      ? '<span class="map-off">제외</span>'
+      : '<input type="checkbox" data-row-field="sel"' + (it.sel ? ' checked' : '') + ' aria-label="지도·노선 포함">';
+
+    return '<tr data-id="' + esc(it.id) + '" class="' + rowClass(it) + '">'
+      + '<td class="c-site">' + (it.site ? '<span class="site-tag">' + esc(it.site) + '</span>' : '<span class="t-dash">—</span>') + '</td>'
+      + '<td class="c-title">' + title + (sub.length ? '<span class="t-sub">' + sub.join(' ') + '</span>' : '') + '</td>'
+      + '<td class="c-amount">' + (amount ? '<span class="t-amount" title="' + esc(amount) + '">' + esc(amount) + '</span>' : '<span class="t-dash">—</span>') + '</td>'
+      + '<td class="c-date">' + dateCellHtml(it.deadline) + '</td>'
+      + '<td class="c-date">' + dateCellHtml(it.reviewDeadline) + '</td>'
+      + '<td class="c-book">' + bookPillHtml(it) + '</td>'
+      + '<td class="c-date"><input type="date" data-row-field="date" value="' + esc(it.date || '') + '" aria-label="예약 날짜"></td>'
+      + '<td class="c-time"><input type="time" data-row-field="time" value="' + esc(it.time || '') + '" aria-label="예약 시간"></td>'
+      + '<td class="c-note"><input type="text" data-row-field="note" value="' + esc(note) + '" placeholder="—" aria-label="비고"></td>'
+      + '<td class="c-map">' + mapCell + '</td>'
+      + '</tr>';
+  }
+
+  function renderTable(force) {
+    if (!tbodyEl) return;
+    if (!force && tbodyEl.contains(document.activeElement)) return;  // 입력 중에는 다시 그리지 않는다
+    renderListCounts();
+    const rows = listRows();
+    if (!rows.length) {
+      tbodyEl.innerHTML = '<tr><td colspan="10"><div class="table-empty"><b>이 조건에 맞는 일정이 없습니다.</b><br>'
+        + (state.items.length ? '다른 상태를 골라 보세요.' : '‘체험단 찾기’에서 일정을 담거나 위의 ‘일정 추가’로 등록해 보세요.')
+        + '</div></td></tr>';
+      return;
+    }
+    tbodyEl.innerHTML = rows.map(tableRow).join('');
+  }
+
+  function paintBookPill(btn, status) {
+    const k = status === 'done' ? 'done' : (status === 'wait' ? 'wait' : 'none');
+    btn.className = 'bst ' + k;
+    btn.textContent = k === 'done' ? '🟢 예약 완료' : (k === 'wait' ? '🟡 예약 대기' : '예약 미정');
+  }
+
+  function bindTable() {
+    if (!tbodyEl) return;
+    tbodyEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-row-act="book"]');
+      if (!btn) return;
+      const tr = btn.closest('tr');
+      const it = tr ? byId(tr.dataset.id) : null;
+      if (!it) return;
+      it.bookStatus = it.bookStatus === 'done' ? 'wait' : 'done';
+      saveState();
+      paintBookPill(btn, it.bookStatus);
+      tr.className = rowClass(it);
+      renderListCounts();
+      renderCalendar();
+      renderSubSum();
+      renderList();
+      toast(it.bookStatus === 'done' ? '🟢 예약 완료로 바꿨습니다' : '🟡 예약 대기로 바꿨습니다');
+    });
+
+    tbodyEl.addEventListener('change', (e) => {
+      const field = e.target.closest('[data-row-field]');
+      if (!field) return;
+      const tr = field.closest('tr');
+      const it = tr ? byId(tr.dataset.id) : null;
+      if (!it) return;
+      const name = field.dataset.rowField;
+      if (name === 'sel') {
+        it.sel = field.checked;
+        afterSelChange();
+        return;
+      }
+      if (name === 'date') it.date = field.value || '';
+      else if (name === 'time') it.time = field.value || '';
+      else if (name === 'note') it.note = field.value.trim();
+      saveState();
+      renderCalendar();
+      renderSubSum();
+      if (name !== 'note') renderList();
+      if (state.route) computeRoute();
+    });
+  }
+
+  /* -------------------------------------------------------- 예약 수정 모달 */
+  let bookCtx = null;
+
+  function openBookModal(id, opts) {
+    if (!bookModal) return;
+    const it = id ? byId(id) : null;
+    const o = opts || {};
+    bookCtx = it ? { id: it.id } : { isNew: true };
+    bookForm.reset();
+    const f = bookForm.elements;
+    const titleEl = document.getElementById('bookTitle');
+    const subEl = document.getElementById('bookSub');
+    const saveEl = document.getElementById('bookSave');
+    if (it) {
+      f.title.value = it.title || '';
+      f.site.value = it.site || '';
+      f.amount.value = it.amount || '';
+      f.deadline.value = it.deadline || '';
+      f.reviewDeadline.value = it.reviewDeadline || '';
+      f.bookStatus.value = it.bookStatus || '';
+      f.date.value = it.date || '';
+      f.time.value = it.time || '';
+      f.note.value = it.note || '';
+      titleEl.textContent = '📋 예약 수정';
+      subEl.textContent = (it.source ? it.source + ' · ' : '') + '바꾼 내용은 이 브라우저에 바로 저장되고 달력·리스트에 반영됩니다.';
+      bookDeleteEl.hidden = false;
+      if (it.url) { bookLinkEl.href = it.url; bookLinkEl.hidden = false; }
+      else { bookLinkEl.removeAttribute('href'); bookLinkEl.hidden = true; }
+      saveEl.textContent = '저장';
+    } else {
+      f.date.value = o.date || '';
+      f.bookStatus.value = o.date ? 'wait' : '';
+      titleEl.textContent = '➕ 일정 추가';
+      subEl.textContent = (o.date ? fmtDate(o.date) + ' · ' : '') + '가게 이름과 예약 상태를 적어 주세요.';
+      bookDeleteEl.hidden = true;
+      bookLinkEl.removeAttribute('href');
+      bookLinkEl.hidden = true;
+      saveEl.textContent = '추가';
+    }
+    bookModal.hidden = false;
+    document.body.classList.add('modal-open');
+    setTimeout(() => { try { f.title.focus(); } catch (e) { /* 무시 */ } }, 30);
+  }
+
+  function closeBookModal() {
+    if (!bookModal || bookModal.hidden) return;
+    bookModal.hidden = true;
+    bookCtx = null;
+    if (!modal || modal.hidden) document.body.classList.remove('modal-open');
+  }
+
+  function submitBookForm(e) {
+    e.preventDefault();
+    if (!bookCtx) return;
+    const f = bookForm.elements;
+    const title = f.title.value.trim();
+    if (!title) { f.title.focus(); return; }
+    const data = {
+      title: title,
+      site: f.site.value.trim(),
+      amount: f.amount.value.trim(),
+      deadline: f.deadline.value,
+      reviewDeadline: f.reviewDeadline.value,
+      bookStatus: f.bookStatus.value,
+      date: f.date.value,
+      time: f.time.value,
+      note: f.note.value.trim()
+    };
+    if (bookCtx.id) {
+      const it = byId(bookCtx.id);
+      if (!it) { closeBookModal(); return; }
+      Object.assign(it, data);
+      if (!it.source && data.site) it.source = data.site;
+      saveState();
+      closeBookModal();
+      renderAll();
+      toast('예약 정보를 저장했습니다');
+      return;
+    }
+    const it = normalizeItem(Object.assign({ status: 'selected', source: data.site }, data));
+    state.items.push(it);
+    saveState();
+    closeBookModal();
+    renderAll();
+    resolvePending();
+    toast('일정을 추가했습니다');
+  }
+
+  function bindBookModal() {
+    if (!bookModal) return;
+    bookForm.addEventListener('submit', submitBookForm);
+    document.getElementById('bookCancel').addEventListener('click', closeBookModal);
+    bookModal.addEventListener('click', (e) => { if (e.target === bookModal) closeBookModal(); });
+    bookDeleteEl.addEventListener('click', () => {
+      if (!bookCtx || !bookCtx.id) return;
+      const it = byId(bookCtx.id);
+      state.items = state.items.filter((x) => x.id !== bookCtx.id);
+      if (state.pickId === bookCtx.id) state.pickId = null;
+      if (state.route && state.route.ids.indexOf(bookCtx.id) >= 0) state.route = null;
+      saveState();
+      closeBookModal();
+      renderAll();
+      toast(it ? '「' + it.title + '」 일정을 삭제했습니다' : '일정을 삭제했습니다');
+    });
+  }
+
+  function renderSubSum() {
+    if (!subSumEl) return;
+    const done = state.items.filter((it) => it.bookStatus === 'done').length;
+    const wait = state.items.filter((it) => it.bookStatus === 'wait').length;
+    const sel = state.items.filter((it) => effStatus(it) === 'selected').length;
+    subSumEl.innerHTML = '선정 <b>' + sel + '</b> · 예약 완료 <b>' + done + '</b> · 예약 대기 <b>' + wait + '</b>';
+  }
+
   /* ---------------------------------------------------------------- 렌더 */
   function renderBadge() {
     const n = state.items.length;
@@ -876,6 +1342,9 @@
     renderStatusCounts();
     renderSelCount();
     renderList();
+    renderCalendar();
+    renderTable();
+    renderSubSum();
     renderMap();
     renderRoute();
     updateOriginUI();
@@ -1157,7 +1626,11 @@
       title: String(r.title || ''),
       address: r.address || '',
       deadline: r.deadline || '',
-      date: r.date || r.deadline || '',
+      reviewDeadline: r.reviewDeadline || '',
+      amount: r.amount || '',
+      bookStatus: r.bookStatus === 'done' ? 'done' : (r.bookStatus === 'wait' ? 'wait' : ''),
+      note: r.note || '',
+      date: r.date || '',
       time: r.time || '',
       memo: r.memo || '',
       url: r.url || '',
@@ -1172,7 +1645,7 @@
   }
 
   /* 원격 일정과 로컬 일정을 id로 병합한다.
-     사용자가 바꾼 값(날짜·시간·주소·메모·지도 핀)과 방문/리뷰 체크는 그대로 두고,
+     사용자가 바꾼 값(예약 상태·날짜·시간·비고·주소·메모·지도 핀)과 방문/리뷰 체크는 그대로 두고,
      손대지 않은 항목만 새 값으로 갱신한다. 로컬에만 있는 일정은 지우지 않는다. */
   function mergeRemote(remoteItems) {
     let added = 0;
@@ -1184,7 +1657,9 @@
       if (!it) {
         it = normalizeItem({
           id: rem.id, source: rem.source, title: rem.title, address: rem.address,
-          date: rem.date || todayISO(), time: rem.time, deadline: rem.deadline,
+          date: rem.date, time: rem.time, deadline: rem.deadline,
+          reviewDeadline: rem.reviewDeadline, amount: rem.amount,
+          bookStatus: rem.bookStatus, note: rem.note,
           memo: rem.memo, url: rem.url, lat: rem.lat, lng: rem.lng,
           status: rem.status, kind: rem.kind, announce: rem.announce,
           ratio: rem.ratio, offers: rem.offers,
@@ -1196,13 +1671,25 @@
         return;
       }
       const prev = it.remote;
-      const pick = (field) => (prev && it[field] !== prev[field] ? it[field] : rem[field]);
+      /* 예전 버전의 원격 스냅숏에는 없던 필드(예약 상태·비고·금액 등)는
+         사용자가 손대지 않은 것으로 보고 원격 값을 그대로 받아들인다. */
+      const pick = (field) => {
+        if (!prev) return rem[field];
+        if (!Object.prototype.hasOwnProperty.call(prev, field)) return rem[field];
+        return it[field] !== prev[field] ? it[field] : rem[field];
+      };
       it.title = rem.title;
       it.source = rem.source;
       it.url = rem.url;
       it.deadline = pick('deadline');
-      it.date = pick('date') || it.date;
+      it.reviewDeadline = pick('reviewDeadline');
+      it.amount = rem.amount || pick('amount');
+      const pickedDate = pick('date');
+      if (pickedDate) it.date = pickedDate;
+      else if (rem.bookStatus) it.date = '';        // 예약일이 비워진 원격값을 따른다
       it.time = pick('time');
+      it.note = pick('note');
+      it.bookStatus = pick('bookStatus');
       it.address = pick('address');
       it.memo = pick('memo');
       /* 상태(신청 중 → 선정됨)는 언제나 원격 최신값을 따른다. */
@@ -1415,6 +1902,42 @@
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.view));
     });
+
+    /* 하위 뷰(달력 · 리스트 · 지도) 전환 */
+    const subs = document.getElementById('schedSubtabs');
+    if (subs) {
+      subs.addEventListener('click', (e) => {
+        const btn = e.target.closest('.subtab');
+        if (!btn || !btn.dataset.sub) return;
+        setSub(btn.dataset.sub);
+      });
+    }
+
+    const calPrev = document.getElementById('calPrev');
+    const calNext = document.getElementById('calNext');
+    const calTodayBtn = document.getElementById('calToday');
+    if (calPrev) calPrev.addEventListener('click', () => calShift(-1));
+    if (calNext) calNext.addEventListener('click', () => calShift(1));
+    if (calTodayBtn) calTodayBtn.addEventListener('click', calGoToday);
+    if (calDeadlineEl) {
+      calDeadlineEl.addEventListener('change', () => {
+        state.calDeadline = calDeadlineEl.checked;
+        renderCalendar();
+      });
+    }
+
+    const listChips = document.getElementById('listStatusChips');
+    if (listChips) {
+      listChips.addEventListener('click', (e) => {
+        const btn = e.target.closest('.chip');
+        if (!btn) return;
+        state.listStatus = btn.dataset.lstatus || 'all';
+        listChips.querySelectorAll('.chip').forEach((b) => b.classList.toggle('on', b === btn));
+        renderTable(true);
+      });
+    }
+    const listAddBtn = document.getElementById('listAdd');
+    if (listAddBtn) listAddBtn.addEventListener('click', () => openBookModal(null, {}));
 
     const statusChips = document.getElementById('statusChips');
     if (statusChips) {
@@ -1632,6 +2155,7 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
+      if (bookModal && !bookModal.hidden) { closeBookModal(); return; }
       if (!modal.hidden) { closeSchedModal(); return; }
       if (state.pickId) {
         state.pickId = null;
@@ -1658,7 +2182,7 @@
       const cid = btn.dataset.cid;
       const hit = cid ? state.items.find((it) => it.cid === cid) : null;
       btn.classList.toggle('added', !!hit);
-      btn.textContent = hit ? '✅ ' + fmtDate(hit.date) + ' 담김' : '📅 일정 담기';
+      btn.textContent = hit ? '✅ ' + (hit.date ? fmtDate(hit.date) : '예약일 미정') + ' 담김' : '📅 일정 담기';
       btn.title = hit ? '내 일정에 담겨 있습니다 — 눌러서 날짜·메모 수정' : '방문 날짜·시간을 정해 내 일정에 담기';
     }
   }
@@ -1673,8 +2197,9 @@
     view.hidden = name !== 'schedule';
     if (name === 'schedule') {
       renderAll();
+      setSub(state.sub);
       resolvePending();
-      if (map) {
+      if (map && state.sub === 'map') {
         setTimeout(() => { map.invalidateSize({ animate: false }); renderMap(); }, 120);
       }
       window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1760,11 +2285,16 @@
   /* ------------------------------------------------------------------ 시작 */
   loadState();
   initSelectionDefault();
+  loadSub();
   buildOriginSelect();
   updateOriginUI();
   bind();
+  bindCalendar();
+  bindTable();
+  bindBookModal();
   bindSync();
   renderAll();
+  setSub(state.sub);
   syncInit();
   resolvePending();
 })();
