@@ -1810,3 +1810,17 @@ a.t-title:hover { color: var(--brand); text-decoration: underline; }
 }
 :root[data-theme="dark"] .sched-meta .st.booked { color: #6ee7b7; }
 :root[data-theme="dark"] .sched-meta .st.waitb { color: #fcd34d; }
+
+/* 모바일 상단 바: 제목과 업데이트 시간이 겹치지 않게 두 줄로 나눈다 */
+@media (max-width: 640px) {
+  .topbar-inner { flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; padding: 10px 0; }
+  .brand { flex: 1 1 100%; align-items: flex-start; }
+  .brand h1 { font-size: 1rem; }
+  .logo { width: 34px; height: 34px; font-size: 18px; }
+  .sub { white-space: normal; font-size: .68rem; line-height: 1.4; }
+  .topbar-right { margin-left: auto; }
+  .updated { font-size: .66rem; max-width: 210px; white-space: normal; }
+  .subtab { padding: 7px 11px; font-size: .78rem; }
+  .cal-cell { min-height: 88px; padding: 5px 5px 6px; }
+  .cal-item { font-size: .62rem; padding: 2px 4px; }
+}

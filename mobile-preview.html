@@ -9,6 +9,16 @@
 </style>
 </head>
 <body>
-<iframe src="./" title="모바일 미리보기"></iframe>
+<iframe id="fr" src="./" title="모바일 미리보기"></iframe>
+<script>
+  // 점검용: 로드 후 내 일정 탭을 눌러 달력이 보이게 한다.
+  document.getElementById("fr").addEventListener("load", function () {
+    try {
+      var d = this.contentDocument;
+      var t = d && d.getElementById("tabSchedule");
+      if (t) t.click();
+    } catch (e) { /* 무시 */ }
+  });
+</script>
 </body>
 </html>
