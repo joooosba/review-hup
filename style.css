@@ -1772,6 +1772,37 @@ a.t-title:hover { color: var(--brand); text-decoration: underline; }
 .book-card { width: min(620px, 100%); }
 .book-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .book-grid .field.wide { grid-column: 1 / -1; }
+
+/* 선정된 체험단에서 고를 때는 자동으로 채워지는 항목을 숨긴다 */
+#bookForm.mode-pick .book-grid .auto { display: none; }
+
+.pick-wrap { display: grid; gap: 8px; padding: 10px 12px 12px; border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--brand) 30%, var(--line));
+  background: color-mix(in srgb, var(--brand) 6%, var(--panel)); }
+
+#bookPick {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font-family: inherit;
+  font-size: .86rem;
+  font-weight: 700;
+}
+
+#bookPick:focus { outline: 2px solid color-mix(in srgb, var(--brand) 45%, transparent); border-color: var(--brand); }
+
+.pick-info { display: flex; flex-wrap: wrap; gap: 5px 12px; font-size: .76rem;
+  color: var(--muted); line-height: 1.5; }
+.pick-info b { color: var(--text); }
+
+.linkish { justify-self: start; padding: 1px 0; border: 0; background: none; cursor: pointer;
+  color: var(--brand); font-family: inherit; font-size: .74rem; font-weight: 700;
+  text-decoration: underline; text-underline-offset: 3px; }
+.linkish:hover { opacity: .8; }
+
 .book-grid select {
   width: 100%;
   padding: 10px 12px;
