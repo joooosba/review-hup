@@ -94,7 +94,6 @@
   const originSelect = document.getElementById('originPreset');
   const originInput = document.getElementById('originInput');
   const originNow = document.getElementById('originNow');
-  const addForm = document.getElementById('addForm');
   const modal = document.getElementById('schedModal');
   const modalForm = document.getElementById('modalForm');
 
@@ -274,7 +273,10 @@
       if (raw) {
         const d = JSON.parse(raw);
         if (d && Array.isArray(d.items)) {
-          state.items = d.items.filter((x) => x && x.title).map(normalizeItem);
+          /* 신청 중(미선정) 항목은 내 일정에서 완전히 뺀다 — 예전 버전이 저장해 둔 것도 같이 정리한다. */
+          const all = d.items.filter((x) => x && x.title).map(normalizeItem);
+          state.items = all.filter((it) => it.status !== 'applied');
+          if (state.items.length !== all.length) state.pruneApplied = true;
         }
         if (d && d.origin && isNum(Number(d.origin.lat)) && isNum(Number(d.origin.lng))) {
           state.origin = {
@@ -738,13 +740,10 @@
   }
 
   function renderStatusCounts() {
-    const all = state.items.length;
-    const applied = state.items.filter((it) => effStatus(it) === 'applied').length;
-    const selected = all - applied;
     const map = {
-      all: all,
-      selected: selected,
-      applied: applied,
+      all: state.items.length,
+      selected: state.items.length,
+      applied: 0,
       booked: state.items.filter((it) => it.bookStatus === 'done').length,
       waiting: state.items.filter((it) => it.bookStatus === 'wait').length
     };
@@ -778,7 +777,7 @@
         void chip;
       } else {
         emptyEl.innerHTML = '<p class="empty-emoji">🗓️</p><p><b>아직 담은 일정이 없습니다.</b></p>'
-          + '<p class="muted">‘체험단 찾기’에서 <b>📅 일정 담기</b>를 누르거나 위의 <b>➕ 일정 직접 추가</b>로 매장을 등록해 보세요.</p>';
+          + '<p class="muted">‘체험단 찾기’에서 <b>📅 일정 담기</b>를 누르거나 위의 <b>➕ 일정 추가</b>로 매장을 등록해 보세요.</p>';
       }
       return;
     }
@@ -1105,8 +1104,8 @@
   function renderListCounts() {
     const map = {
       all: state.items.length,
-      selected: state.items.filter((it) => effStatus(it) === 'selected').length,
-      applied: state.items.filter((it) => effStatus(it) === 'applied').length,
+      selected: state.items.length,
+      applied: 0,
       booked: state.items.filter((it) => it.bookStatus === 'done').length,
       waiting: state.items.filter((it) => it.bookStatus === 'wait').length
     };
@@ -1114,8 +1113,9 @@
       el.textContent = String(map[el.dataset.lcount] || 0);
     });
     if (listSumEl) {
-      listSumEl.innerHTML = '일정 <b>' + map.all + '</b>건 · 예약 완료 <b>' + map.booked
-        + '</b> · 예약 대기 <b>' + map.waiting + '</b>';
+      const pending = state.items.filter((it) => !it.bookStatus).length;
+      listSumEl.innerHTML = '체험단 <b>' + map.all + '</b>건 · 예약 완료 <b>' + map.booked
+        + '</b> · 예약 대기 <b>' + map.waiting + '</b> · 예약 미정 <b>' + pending + '</b>';
     }
   }
 
@@ -1237,20 +1237,119 @@
     });
   }
 
-  /* -------------------------------------------------------- 예약 수정 모달 */
+  /* ------------------------------------------------- 예약 잡기 · 일정 추가
+     새 일정은 매장을 손으로 적지 않는다. 지금 선정된 체험단 중에서 골라
+     예약 날짜·시간·상태·비고만 정한다. 목록에 없는 일정은 '직접 입력'으로만 추가한다. */
   let bookCtx = null;
+
+  const bookPickEl = () => document.getElementById('bookPick');
+
+  function bookOptionLabel(it) {
+    const bits = [it.title];
+    if (siteOf(it)) bits.push(siteOf(it));
+    if (it.deadline) bits.push('마감 ' + fmtDate(it.deadline));
+    return bits.join(' · ');
+  }
+
+  /* 예약 전(bookStatus 없음)을 먼저, 예약 잡은 항목은 뒤에 따로 모은다. */
+  function bookCandidates() {
+    const all = state.items.filter((it) => effStatus(it) === 'selected');
+    const pending = all.filter((it) => !it.bookStatus).sort((a, b) => {
+      const ad = a.deadline || '9999-99-99';
+      const bd = b.deadline || '9999-99-99';
+      if (ad !== bd) return ad < bd ? -1 : 1;
+      return String(a.title).localeCompare(String(b.title), 'ko');
+    });
+    const booked = all.filter((it) => !!it.bookStatus).sort(compareItems);
+    return { pending: pending, booked: booked };
+  }
+
+  function fillBookPick() {
+    const pick = bookPickEl();
+    if (!pick) return;
+    const g = bookCandidates();
+    const parts = ['<option value="">— 체험단을 고르세요 —</option>'];
+    if (g.pending.length) {
+      parts.push('<optgroup label="⏳ 아직 예약 전 · ' + g.pending.length + '곳">'
+        + g.pending.map((it) => '<option value="' + esc(it.id) + '">' + esc(bookOptionLabel(it)) + '</option>').join('')
+        + '</optgroup>');
+    }
+    if (g.booked.length) {
+      parts.push('<optgroup label="✅ 예약 잡은 체험단 · ' + g.booked.length + '곳">'
+        + g.booked.map((it) => '<option value="' + esc(it.id) + '">' + esc(bookOptionLabel(it))
+          + (it.bookStatus === 'done' ? ' — 🟢 예약 완료' : ' — 🟡 예약 대기') + '</option>').join('')
+        + '</optgroup>');
+    }
+    if (!g.pending.length && !g.booked.length) {
+      parts.push('<option value="" disabled>선정된 체험단이 아직 없습니다 — ‘직접 입력’으로 추가하세요</option>');
+    }
+    pick.innerHTML = parts.join('');
+    pick.selectedIndex = 0;
+  }
+
+  function showPickInfo(it) {
+    const box = document.getElementById('bookPickInfo');
+    if (!box) return;
+    if (!it) { box.hidden = true; box.innerHTML = ''; return; }
+    const bits = [];
+    if (siteOf(it)) bits.push('<span><b>' + esc(siteOf(it)) + '</b></span>');
+    if (it.amount || it.offers) bits.push('<span>' + esc(it.amount || it.offers) + '</span>');
+    if (it.kind) bits.push('<span>' + esc(it.kind) + '</span>');
+    if (it.deadline) bits.push('<span>체험 마감 ' + fmtDate(it.deadline) + ' ' + ddayText(it.deadline) + '</span>');
+    if (it.reviewDeadline) bits.push('<span>리뷰 마감 ' + fmtDate(it.reviewDeadline) + '</span>');
+    if (it.bookStatus) {
+      bits.push('<span>' + (it.bookStatus === 'done' ? '🟢 예약 완료' : '🟡 예약 대기')
+        + (it.date ? ' · ' + fmtDate(it.date) : '') + '</span>');
+    }
+    box.innerHTML = bits.join('');
+    box.hidden = !bits.length;
+  }
+
+  /* 고른 체험단의 사이트·금액·마감일을 폼에 채운다. 날짜·시간·상태는 사용자가 정한다. */
+  function autoFillFromItem(it) {
+    const f = bookForm.elements;
+    f.title.value = it.title || '';
+    f.site.value = siteOf(it);
+    f.amount.value = it.amount || it.offers || '';
+    f.deadline.value = it.deadline || '';
+    f.reviewDeadline.value = it.reviewDeadline || '';
+    if (!f.time.value) f.time.value = it.time || '';
+    if (!f.note.value && it.note) f.note.value = it.note;
+    if (!f.date.value) f.date.value = it.date || '';
+    if (it.bookStatus) f.bookStatus.value = it.bookStatus;
+    if (it.url) { bookLinkEl.href = it.url; bookLinkEl.hidden = false; }
+    else { bookLinkEl.removeAttribute('href'); bookLinkEl.hidden = true; }
+    showPickInfo(it);
+  }
+
+  function setBookMode(mode) {
+    bookForm.classList.toggle('mode-pick', mode === 'pick');
+    bookForm.classList.toggle('mode-manual', mode === 'manual');
+    const wrap = document.getElementById('bookPickWrap');
+    if (wrap) wrap.hidden = mode !== 'pick';
+    try { bookForm.elements.title.required = mode !== 'pick'; } catch (e) { /* 무시 */ }
+  }
 
   function openBookModal(id, opts) {
     if (!bookModal) return;
     const it = id ? byId(id) : null;
     const o = opts || {};
-    bookCtx = it ? { id: it.id } : { isNew: true };
     bookForm.reset();
     const f = bookForm.elements;
     const titleEl = document.getElementById('bookTitle');
     const subEl = document.getElementById('bookSub');
     const saveEl = document.getElementById('bookSave');
+    const pick = bookPickEl();
+    const infoBox = document.getElementById('bookPickInfo');
+    if (pick) pick.innerHTML = '';
+    if (infoBox) { infoBox.hidden = true; infoBox.innerHTML = ''; }
+    bookDeleteEl.hidden = true;
+    bookLinkEl.removeAttribute('href');
+    bookLinkEl.hidden = true;
+
     if (it) {
+      bookCtx = { mode: 'edit', id: it.id };
+      setBookMode('edit');
       f.title.value = it.title || '';
       f.site.value = siteOf(it);
       f.amount.value = it.amount || '';
@@ -1261,24 +1360,34 @@
       f.time.value = it.time || '';
       f.note.value = it.note || '';
       titleEl.textContent = '📋 예약 수정';
-      subEl.textContent = (it.source ? it.source + ' · ' : '') + '바꾼 내용은 이 브라우저에 바로 저장되고 달력·리스트에 반영됩니다.';
+      subEl.textContent = (siteOf(it) ? siteOf(it) + ' · ' : '')
+        + '바꾼 내용은 이 브라우저에 바로 저장되고 달력·리스트에 반영됩니다.';
       bookDeleteEl.hidden = false;
       if (it.url) { bookLinkEl.href = it.url; bookLinkEl.hidden = false; }
-      else { bookLinkEl.removeAttribute('href'); bookLinkEl.hidden = true; }
       saveEl.textContent = '저장';
-    } else {
-      f.date.value = o.date || '';
+    } else if (o.manual) {
+      bookCtx = { mode: 'manual', id: '' };
+      setBookMode('manual');
+      if (o.date) f.date.value = o.date;
       f.bookStatus.value = o.date ? 'wait' : '';
-      titleEl.textContent = '➕ 일정 추가';
-      subEl.textContent = (o.date ? fmtDate(o.date) + ' · ' : '') + '가게 이름과 예약 상태를 적어 주세요.';
-      bookDeleteEl.hidden = true;
-      bookLinkEl.removeAttribute('href');
-      bookLinkEl.hidden = true;
+      titleEl.textContent = '➕ 일정 직접 추가';
+      subEl.textContent = '목록에 없는 매장이나 외부 일정만 직접 적습니다.';
       saveEl.textContent = '추가';
+    } else {
+      bookCtx = { mode: 'pick', id: '' };
+      setBookMode('pick');
+      fillBookPick();
+      if (o.date) f.date.value = o.date;
+      f.bookStatus.value = 'wait';
+      titleEl.textContent = o.date ? '📅 ' + fmtDate(o.date) + ' 예약 잡기' : '➕ 일정 추가';
+      subEl.textContent = '선정된 체험단을 고르면 사이트·금액·마감일이 자동으로 채워집니다. 예약 날짜·시간·상태만 정하면 됩니다.';
+      saveEl.textContent = '저장';
     }
     bookModal.hidden = false;
     document.body.classList.add('modal-open');
-    setTimeout(() => { try { f.title.focus(); } catch (e) { /* 무시 */ } }, 30);
+    setTimeout(() => {
+      try { (bookCtx.mode === 'pick' ? pick : f.title).focus(); } catch (e) { /* 무시 */ }
+    }, 30);
   }
 
   function closeBookModal() {
@@ -1292,6 +1401,30 @@
     e.preventDefault();
     if (!bookCtx) return;
     const f = bookForm.elements;
+
+    /* 1) 선정된 체험단을 골라 예약만 잡는 경우 — 그 항목에 예약 정보를 채운다. */
+    if (bookCtx.mode === 'pick') {
+      const pick = bookPickEl();
+      const it = pick && pick.value ? byId(pick.value) : null;
+      if (!it) {
+        toast('체험단을 먼저 골라 주세요');
+        if (pick) pick.focus();
+        return;
+      }
+      it.date = f.date.value || '';
+      it.time = f.time.value || '';
+      it.bookStatus = f.bookStatus.value || '';
+      it.note = f.note.value.trim();
+      saveState();
+      closeBookModal();
+      renderAll();
+      resolvePending();
+      toast('「' + it.title + '」 ' + (it.bookStatus === 'done' ? '예약 완료'
+        : (it.bookStatus === 'wait' ? '예약 대기' : '예약 미정'))
+        + (it.date ? ' · ' + fmtDate(it.date) + (it.time ? ' ' + it.time : '') : ''));
+      return;
+    }
+
     const title = f.title.value.trim();
     if (!title) { f.title.focus(); return; }
     const data = {
@@ -1305,7 +1438,8 @@
       time: f.time.value,
       note: f.note.value.trim()
     };
-    if (bookCtx.id) {
+    /* 2) 이미 있는 일정의 예약 정보를 고치는 경우 */
+    if (bookCtx.mode === 'edit' && bookCtx.id) {
       const it = byId(bookCtx.id);
       if (!it) { closeBookModal(); return; }
       Object.assign(it, data);
@@ -1316,6 +1450,7 @@
       toast('예약 정보를 저장했습니다');
       return;
     }
+    /* 3) 목록에 없는 일정을 직접 추가하는 경우 */
     const it = normalizeItem(Object.assign({ status: 'selected', source: data.site }, data));
     state.items.push(it);
     saveState();
@@ -1330,6 +1465,28 @@
     bookForm.addEventListener('submit', submitBookForm);
     document.getElementById('bookCancel').addEventListener('click', closeBookModal);
     bookModal.addEventListener('click', (e) => { if (e.target === bookModal) closeBookModal(); });
+
+    const pick = bookPickEl();
+    if (pick) {
+      pick.addEventListener('change', () => {
+        const it = pick.value ? byId(pick.value) : null;
+        if (!it) { showPickInfo(null); return; }
+        autoFillFromItem(it);
+      });
+    }
+
+    const manualBtn = document.getElementById('bookManual');
+    if (manualBtn) {
+      manualBtn.addEventListener('click', () => {
+        if (!bookCtx || bookCtx.mode !== 'pick') return;
+        bookCtx.mode = 'manual';
+        setBookMode('manual');
+        document.getElementById('bookTitle').textContent = '➕ 일정 직접 추가';
+        document.getElementById('bookSave').textContent = '추가';
+        bookForm.elements.title.focus();
+      });
+    }
+
     bookDeleteEl.addEventListener('click', () => {
       if (!bookCtx || !bookCtx.id) return;
       const it = byId(bookCtx.id);
@@ -1347,8 +1504,9 @@
     if (!subSumEl) return;
     const done = state.items.filter((it) => it.bookStatus === 'done').length;
     const wait = state.items.filter((it) => it.bookStatus === 'wait').length;
-    const sel = state.items.filter((it) => effStatus(it) === 'selected').length;
-    subSumEl.innerHTML = '선정 <b>' + sel + '</b> · 예약 완료 <b>' + done + '</b> · 예약 대기 <b>' + wait + '</b>';
+    const pending = state.items.filter((it) => !it.bookStatus).length;
+    subSumEl.innerHTML = '체험단 <b>' + state.items.length + '</b> · 예약 완료 <b>' + done
+      + '</b> · 예약 대기 <b>' + wait + '</b> · 미정 <b>' + pending + '</b>';
   }
 
   /* ---------------------------------------------------------------- 렌더 */
@@ -1547,28 +1705,26 @@
     }
   }
 
-  /* ------------------------------------------------------------ 체험단 연동 */
+  /* ------------------------------------------------------------ 체험단 연동
+     data/my_schedule.enc.json (PBKDF2-SHA256 100,000 + AES-256-GCM)을 페이지가 열리면
+     바로 풀어서 보여 준다. 사용자는 비밀번호를 넣지 않는다. 파일과 포맷은 정기 갱신 작업이
+     쓰는 것과 그대로 같고, 이 브라우저에서 고친 예약 정보는 계속 보존해 병합한다. */
   const SRC_URL = 'data/my_schedule.enc.json';
   const KEY_LS = 'rh-sched-key-v1';
   const KDF_ITER = 100000;
+  const AUTO_PW = '5956';            // 정기 갱신 작업의 암호화 열쇠 (encrypt_schedule.py)
 
   const syncState = {
     on: false,
     count: 0,
-    selected: 0,
-    applied: 0,
     generatedAt: '',
     syncedAt: '',
     busy: false
   };
 
-  const syncLockEl = document.getElementById('syncLock');
-  const syncOnEl = document.getElementById('syncOn');
-  const syncPwEl = document.getElementById('syncPw');
-  const syncBtnEl = document.getElementById('syncBtn');
-  const syncMsgEl = document.getElementById('syncMsg');
   const syncInfoEl = document.getElementById('syncInfo');
-  const syncMsg2El = document.getElementById('syncMsg2');
+  const syncMsgEl = document.getElementById('syncMsg');
+  const syncRefreshEl = document.getElementById('syncRefresh');
 
   const hasCrypto = !!(window.crypto && window.crypto.subtle && window.TextEncoder);
 
@@ -1666,13 +1822,15 @@
   }
 
   /* 원격 일정과 로컬 일정을 id로 병합한다.
-     사용자가 바꾼 값(예약 상태·날짜·시간·비고·주소·메모·지도 핀)과 방문/리뷰 체크는 그대로 두고,
-     손대지 않은 항목만 새 값으로 갱신한다. 로컬에만 있는 일정은 지우지 않는다. */
+     신청 중(status=applied) 항목은 내 일정에서 완전히 빼고(예전에 저장된 것도 지운다),
+     선정된 항목만 넣는다. 사용자가 바꾼 값(예약 상태·날짜·시간·비고·주소·메모·지도 핀)과
+     방문/리뷰 체크는 그대로 두고, 손대지 않은 항목만 새 값으로 갱신한다. */
   function mergeRemote(remoteItems) {
     let added = 0;
     let updated = 0;
     remoteItems.forEach((r) => {
       if (!r || !r.id || !r.title) return;
+      if (r.status === 'applied') return;      // 신청 중·미선정은 담지 않는다
       const rem = remoteToItem(r);
       let it = state.items.find((x) => x.id === rem.id) || null;
       if (!it) {
@@ -1714,16 +1872,8 @@
       it.address = pick('address');
       it.memo = pick('memo');
       /* 상태(신청 중 → 선정됨)는 언제나 원격 최신값을 따른다. */
-      if (rem.status && rem.status !== it.status) {
-        const promoted = it.status === 'applied' && rem.status === 'selected';
-        it.status = rem.status;
-        if (promoted) {
-          state.promoted = state.promoted || [];
-          state.promoted.push(rem.title || rem.id);
-        }
-      } else if (!it.status && rem.status) {
-        it.status = rem.status;
-      }
+      if (rem.status && rem.status !== it.status) it.status = rem.status;
+      else if (!it.status && rem.status) it.status = rem.status;
       if (rem.kind) it.kind = rem.kind;
       if (rem.announce) it.announce = rem.announce;
       if (rem.ratio) it.ratio = rem.ratio;
@@ -1738,7 +1888,10 @@
       it.remote = rem;
       updated += 1;
     });
-    return { added: added, updated: updated };
+    /* 예전 버전이 localStorage에 남긴 신청 중 항목도 정리한다. */
+    const before = state.items.length;
+    state.items = state.items.filter((it) => it.status !== 'applied');
+    return { added: added, updated: updated, dropped: before - state.items.length };
   }
 
   function syncMsg(el, text, kind) {
@@ -1750,25 +1903,20 @@
   }
 
   function renderSync() {
-    if (!syncLockEl || !syncOnEl) return;
-    syncLockEl.hidden = syncState.on;
-    syncOnEl.hidden = !syncState.on;
+    if (!syncInfoEl) return;
     if (!syncState.on) return;
-    const parts = ['동기화 ' + syncState.count + '건',
-      '선정 ' + syncState.selected + ' · 신청 중 ' + syncState.applied];
+    const parts = ['선정 ' + syncState.count + '건'];
     if (syncState.generatedAt) parts.push('데이터 ' + syncState.generatedAt.replace('T', ' ').slice(0, 16));
-    if (syncState.syncedAt) parts.push('확인 ' + syncState.syncedAt);
+    if (syncState.syncedAt) parts.push(syncState.syncedAt + ' 확인');
     syncInfoEl.textContent = parts.join(' · ');
   }
 
-  function syncShellHint() {
+  function syncShellOk() {
     if (!hasCrypto) {
-      syncBtnEl.disabled = true;
       syncMsg(syncMsgEl, '이 브라우저에서는 암호화 기능(Web Crypto)을 쓸 수 없습니다. 최신 브라우저에서 열어 주세요.', 'bad');
       return false;
     }
     if (location.protocol === 'file:') {
-      syncBtnEl.disabled = true;
       syncMsg(syncMsgEl, '연동은 웹 주소(https://)로 열었을 때 동작합니다.', 'bad');
       return false;
     }
@@ -1778,139 +1926,76 @@
   async function applyPayload(payload, keyB64) {
     const plain = await decryptWithKey(payload, keyB64);
     const items = Array.isArray(plain.items) ? plain.items : [];
-    state.promoted = [];
     const res = mergeRemote(items);
-    const appliedN = items.filter((r) => r && r.status === 'applied').length;
-    const selectedN = items.length - appliedN;
     syncState.on = true;
-    syncState.count = items.length;
-    syncState.selected = selectedN;
-    syncState.applied = appliedN;
+    syncState.count = state.items.length;
     syncState.generatedAt = String(plain.generatedAt || payload.generatedAt || '');
     syncState.syncedAt = new Date().toTimeString().slice(0, 5);
     saveState();
     renderSync();
     renderAll();
     resolvePending();
-    const promo = (state.promoted && state.promoted.length)
-      ? ' 🎉 ' + state.promoted.slice(0, 3).join(', ') + (state.promoted.length > 3 ? ' 외 ' + (state.promoted.length - 3) + '건' : '') + ' 선정됨으로 승격!'
-      : '';
-    syncMsg(syncMsg2El, '선정 ' + selectedN + '건 · 신청 중 ' + appliedN + '건 (새로 ' + res.added
-      + '건 추가, ' + res.updated + '건 갱신)' + promo);
-    toast('🔐 체험단 목록을 불러왔습니다 — 선정 ' + selectedN + '건 · 신청 중 ' + appliedN + '건');
-    state.promoted = [];
+    const bits = ['선정 ' + state.items.length + '건 자동 연동'];
+    if (res.added) bits.push('새로 ' + res.added + '건');
+    if (res.updated) bits.push('갱신 ' + res.updated + '건');
+    syncMsg(syncMsgEl, bits.join(' · '));
     return res;
   }
 
-  async function syncWithPassword(pw) {
-    if (syncState.busy) return;
+  /* 페이지를 열면 곧바로 연동한다. 저장해 둔 열쇠가 지금 파일의 salt와 다르면
+     정해진 열쇠로 다시 파생한다(정기 갱신이 파일을 새로 암호화하기 때문). */
+  async function syncNow(opts) {
+    if (!syncInfoEl) return false;
+    if (syncState.busy) return false;
+    if (!syncShellOk()) return false;
     syncState.busy = true;
-    syncBtnEl.disabled = true;
-    syncMsg(syncMsgEl, '암호화 파일을 확인하는 중…');
+    if (syncRefreshEl) syncRefreshEl.disabled = true;
+    if (!syncState.on) syncInfoEl.textContent = '불러오는 중…';
     try {
       const payload = await fetchPayload();
-      const keyB64 = await deriveRawKey(pw, b64ToBuf(payload.salt));
-      try {
-        await decryptWithKey(payload, keyB64);
-      } catch (err) {
-        dropKeyStore();
-        syncMsg(syncMsgEl, '비밀번호가 맞지 않습니다.', 'bad');
-        return;
-      }
-      writeKeyStore(payload.salt, keyB64);
-      syncMsg(syncMsgEl, '');
-      syncPwEl.value = '';
-      await applyPayload(payload, keyB64);
-    } catch (err) {
-      syncMsg(syncMsgEl, err && err.message ? err.message : '연동에 실패했습니다.', 'bad');
-    } finally {
-      syncState.busy = false;
-      syncBtnEl.disabled = false;
-    }
-  }
-
-  async function syncWithStoredKey(opts) {
-    const store = readKeyStore();
-    if (!store) return false;
-    if (!hasCrypto || location.protocol === 'file:') return false;
-    try {
-      const payload = await fetchPayload();
-      if (payload.salt !== store.salt) {
-        dropKeyStore();
-        if (opts && opts.manual) {
-          syncMsg(syncMsgEl, '새로 암호화된 파일입니다. 비밀번호를 다시 입력해 주세요.', 'bad');
+      const store = readKeyStore();
+      let done = false;
+      if (store && store.salt === payload.salt) {
+        try {
+          await applyPayload(payload, store.key);
+          done = true;
+        } catch (e) {
+          dropKeyStore();
         }
-        return false;
       }
-      await applyPayload(payload, store.key);
-      if (opts && opts.manual) syncMsg(syncMsg2El, '최신 선정 내역으로 다시 맞췄습니다.');
+      if (!done) {
+        const keyB64 = await deriveRawKey(AUTO_PW, b64ToBuf(payload.salt));
+        await applyPayload(payload, keyB64);
+        writeKeyStore(payload.salt, keyB64);
+      }
+      if (opts && opts.manual) toast('🔄 최신 선정 내역으로 맞췄습니다');
       return true;
     } catch (err) {
-      if (opts && opts.manual) {
-        syncMsg(syncMsg2El, (err && err.message) ? err.message : '새로고침하지 못했습니다.', 'bad');
-      }
+      const msg = (err && err.message) ? err.message : '연동에 실패했습니다.';
+      syncMsg(syncMsgEl, msg + ' — 저장된 일정으로 표시합니다.', 'bad');
+      if (!syncState.on) syncInfoEl.textContent = '연동 대기 — 🔄 새로고침으로 다시 시도해 주세요';
       return false;
+    } finally {
+      syncState.busy = false;
+      if (syncRefreshEl) syncRefreshEl.disabled = false;
     }
-  }
-
-  function lockSync() {
-    dropKeyStore();
-    syncState.on = false;
-    syncState.count = 0;
-    syncState.selected = 0;
-    syncState.applied = 0;
-    syncState.generatedAt = '';
-    syncState.syncedAt = '';
-    syncMsg(syncMsg2El, '');
-    syncMsg(syncMsgEl, '연동을 잠갔습니다. 담아 둔 일정은 그대로 남아 있습니다.');
-    renderSync();
   }
 
   async function syncInit() {
-    if (!syncLockEl || !syncOnEl) return;
+    if (!syncInfoEl) return;
     renderSync();
-    if (!syncShellHint()) return;
-    const store = readKeyStore();
-    if (!store) return;
-    const ok = await syncWithStoredKey({});
-    if (!ok) {
-      syncState.on = false;
-      renderSync();
-      syncPwEl.focus();
-    }
+    await syncNow({});
   }
 
   function bindSync() {
-    if (!syncBtnEl) return;
-    syncBtnEl.addEventListener('click', () => {
-      const pw = syncPwEl.value.trim();
-      if (!pw) {
-        syncMsg(syncMsgEl, '잠금 비밀번호를 입력해 주세요.', 'bad');
-        syncPwEl.focus();
-        return;
-      }
-      syncWithPassword(pw);
+    if (!syncRefreshEl) return;
+    syncRefreshEl.addEventListener('click', () => {
+      if (syncState.busy) return;
+      syncMsg(syncMsgEl, '');
+      syncNow({ manual: true });
     });
-    syncPwEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        syncBtnEl.click();
-      }
-    });
-    const refreshEl = document.getElementById('syncRefresh');
-    if (refreshEl) {
-      refreshEl.addEventListener('click', () => {
-        refreshEl.disabled = true;
-        syncMsg(syncMsg2El, '새로고침 중…');
-        syncWithStoredKey({ manual: true }).then((ok) => {
-          refreshEl.disabled = false;
-          if (!ok) renderSync();
-        });
-      });
-    }
-    const lockEl = document.getElementById('syncLockBtn');
-    if (lockEl) lockEl.addEventListener('click', lockSync);
   }
+
 
   /* ---------------------------------------------------------------- 이벤트 */
   function afterSelChange() {
@@ -2028,37 +2113,8 @@
       note('경로 표시를 지웠습니다.');
     });
 
-    document.getElementById('addToggle').addEventListener('click', () => {
-      addForm.hidden = !addForm.hidden;
-      if (!addForm.hidden) {
-        if (!addForm.elements.date.value) addForm.elements.date.value = todayISO();
-        addForm.elements.title.focus();
-      }
-    });
-
-    document.getElementById('addCancel').addEventListener('click', () => {
-      addForm.hidden = true;
-    });
-
-    addForm.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const f = addForm.elements;
-      const title = f.title.value.trim();
-      if (!title) return;
-      const res = upsertItem({
-        title: title,
-        address: f.address.value.trim(),
-        date: f.date.value || todayISO(),
-        time: f.time.value,
-        deadline: f.deadline.value,
-        memo: f.memo.value.trim()
-      });
-      addForm.reset();
-      addForm.hidden = true;
-      state.mode = 'upcoming';
-      document.querySelectorAll('#dateChips .chip').forEach((b) => b.classList.toggle('on', b.dataset.date === 'upcoming'));
-      afterChange(res);
-    });
+    /* 지도 탭의 '➕ 일정 추가'도 선정된 체험단에서 고르는 같은 모달을 쓴다. */
+    document.getElementById('addToggle').addEventListener('click', () => openBookModal(null, {}));
 
     document.getElementById('exportBtn').addEventListener('click', exportJson);
     document.getElementById('importBtn').addEventListener('click', () => {
@@ -2305,6 +2361,7 @@
 
   /* ------------------------------------------------------------------ 시작 */
   loadState();
+  if (state.pruneApplied) { saveState(); state.pruneApplied = false; }   // 예전에 저장된 신청 중 항목 정리
   initSelectionDefault();
   loadSub();
   buildOriginSelect();
